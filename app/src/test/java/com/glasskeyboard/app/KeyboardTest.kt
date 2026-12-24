@@ -1,0 +1,228 @@
+package com.glasskeyboard.app
+
+import android.app.Application
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.os.Looper
+import android.os.SystemClock
+import android.text.InputType
+import android.view.MotionEvent
+import android.view.View
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
+import android.widget.EditText
+import android.widget.FrameLayout
+import com.glasskeyboard.app.data.Prefs
+import com.glasskeyboard.app.engine.*
+import com.glasskeyboard.app.keyboard.*
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.time.Duration
+
+/** Taps and swipes on the real keyboard view, writing into a real text field. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w412dp-h915dp-420dpi", application = Application::class)
+class KeyboardTest {
+    private lateinit var c: Context
+    private lateinit var p: Prefs
+    private lateinit var field: EditText
+    private lateinit var ic: InputConnection
+    private lateinit var info: EditorInfo
+    private lateinit var typist: Typist
+    private lateinit var v: KeyboardView
+    private val acts = ArrayList<String>()
+
+    private val words = HashMap<String, Dictionary>()
+    private fun dict(id: String) = words.getOrPut(id) { Dictionary.load(c.assets.open("dict/$id.txt").bufferedReader(), c.assets.open("next/$id.txt").bufferedReader()) }
+
+    @Before fun start() {
+        c = RuntimeEnvironment.getApplication()
+        p = Prefs.get(c)
+        p.sp.edit().clear().commit()
+        type(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
+    }
+
+    private fun type(inputType: Int, lang: String = "en") {
+        field = EditText(c).apply { this.inputType = inputType; layout(0, 0, 1000, 300) }
+        info = EditorInfo()
+        ic = field.onCreateInputConnection(info)!!
+        info.inputType = inputType
+        info.initialSelStart = 0; info.initialSelEnd = 0
+        val direct = java.util.concurrent.Executor { it.run() }
+        typist = Typist(p, { ic }, direct, direct) { sync() }
+        v = KeyboardView(c, object : Actions {
+            override fun type(s: String) = typist.type(s)
+            override fun space() = typist.space()
+            override fun enter() = typist.enter(info)
+            override fun delete() = typist.delete()
+            override fun deleteWord() = typist.deleteWord()
+            override fun shift() = typist.tapShift()
+            override fun lockShift() = typist.lockShift()
+            override fun arrow(d: Int) { acts.add("arrow$d") }
+            override fun swipe(xs: FloatArray, ys: FloatArray) { typist.swipe(xs, ys) }
+            override fun pick(i: Int) = typist.pick(i)
+            override fun forget(i: Int) = Unit
+            override fun act(name: String) { acts.add(name); if (name in listOf("abc", "sym", "sym2")) v.setKeys(page = name) }
+            override fun feedback(kind: Int) = Unit
+        })
+        typist.lang = Languages[lang]
+        v.setKeys(lang = typist.lang)
+        lay(v)
+        typist.suggester = Suggester(typist.lang, dict(lang), UserWords(null), v.keyMap)
+        typist.begin(info)
+        sync()
+    }
+    private fun sync() { if (!::v.isInitialized) return; v.setKeys(lang = typist.lang, shift = typist.shift); v.canSwipe = typist.predictive; typist.suggestions.let { v.setBar(it.words, it.auto != null) } }
+    private fun lay(v: View, w: Int = 1080) { v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)); v.layout(0, 0, v.measuredWidth, v.measuredHeight) }
+
+    private var t = 1000L
+    private fun touch(a: Int, x: Float, y: Float) { val e = MotionEvent.obtain(t, t, a, x, y, 0); v.dispatchTouchEvent(e); e.recycle() }
+    private fun tap(k: String, hold: Long = 0) {
+        val (x, y) = v.find(k) ?: error("no key $k on ${v.page}")
+        touch(MotionEvent.ACTION_DOWN, x, y)
+        if (hold > 0) shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(hold))
+        touch(MotionEvent.ACTION_UP, x, y)
+        SystemClock.setCurrentTimeMillis(SystemClock.uptimeMillis() + 30)
+    }
+    private fun write(s: String) = s.forEach { tap(if (it == ' ') "space" else it.toString()); shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(if (it == ' ') 700 else 30)) }
+    private fun swipe(w: String) {
+        val pts = w.map { v.find(it.toString())!! }
+        touch(MotionEvent.ACTION_DOWN, pts[0].first, pts[0].second)
+        for (i in 1 until pts.size) for (k in 1..12) touch(MotionEvent.ACTION_MOVE, pts[i - 1].first + (pts[i].first - pts[i - 1].first) * k / 12, pts[i - 1].second + (pts[i].second - pts[i - 1].second) * k / 12)
+        touch(MotionEvent.ACTION_UP, pts.last().first, pts.last().second)
+    }
+    private val text get() = field.text.toString()
+
+    private fun shot(name: String, view: View = v) {
+        val dir = File(System.getProperty("shots")!!).apply { mkdirs() }
+        val b = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(b))
+        File(dir, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test fun typesAndCorrects() {
+        assertEquals("starts with a capital", 1, typist.shift)
+        write("hello wprld ")
+        assertEquals("Hello world ", text)
+        tap("delete"); assertEquals("delete takes the correction back", "Hello wprld ", text)
+        write("i dont know"); tap("."); assertEquals("Hello wprld I don't know.", text)
+        write(" t"); assertEquals("Hello wprld I don't know. T", text)
+    }
+
+    @Test fun suggestions() {
+        write("keyb"); assertTrue(typist.suggestions.words.toString(), typist.suggestions.words.contains("Keyboard"))
+        shot("suggest")
+        tap("Keyboard"); assertEquals("Keyboard ", text)
+        tap(","); assertEquals("the space moves behind the comma", "Keyboard, ", text)
+        write("thank "); assertEquals("you", typist.suggestions.words[0])
+    }
+
+    @Test fun deleting() {
+        write("hello there"); tap("delete"); tap("delete"); assertEquals("Hello the", text)
+        typist.deleteWord(); assertEquals("Hello ", text)
+        typist.insert("👨‍👩‍👧"); tap("delete"); assertEquals("a family emoji goes in one", "Hello ", text)
+        tap("delete"); tap("delete"); assertEquals("Hell", text)
+        write("o"); assertEquals("Hello", text); tap("delete", 2500); assertEquals("", text)
+    }
+
+    @Test fun swiping() {
+        swipe("hello"); assertEquals("Hello", text)
+        swipe("how"); swipe("are"); swipe("you"); assertEquals("Hello how are you", text)
+        tap("delete"); assertEquals("delete removes a swiped word", "Hello how are ", text)
+        swipe("they"); tap("?"  .let { if (v.find(it) == null) "." else it }); assertEquals("Hello how are they.", text)
+        write("x"); assertEquals("Hello how are they.x", text.lowercase().replaceFirst("h", "H"))
+    }
+
+    @Test fun holdsSymbolsAndShift() {
+        fun rest() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600))
+        rest(); tap("shift"); assertEquals(0, typist.shift); rest()
+        tap("a", 400); assertEquals("@", text)
+        tap("shift"); tap("shift"); assertEquals(2, typist.shift); write("ok"); assertEquals("@OK", text)
+        rest(); tap("shift"); tap("sym"); assertEquals("sym", v.page); shot("symbols"); tap("₹"); assertEquals("@OK₹", text)
+        tap("sym2"); tap("€"); tap("abc"); assertEquals("abc", v.page)
+        val (x, y) = v.find("e")!!
+        touch(MotionEvent.ACTION_DOWN, x, y); shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400)); shot("hold"); touch(MotionEvent.ACTION_MOVE, x + 130, y - 100); touch(MotionEvent.ACTION_UP, x + 130, y - 100)
+        assertEquals("@OK₹€é", text)
+    }
+
+    @Test fun doubleSpaceAndCursor() {
+        write("hi"); tap("space"); tap("space"); assertEquals("Hi. ", text)
+        val (x, y) = v.find("space")!!
+        touch(MotionEvent.ACTION_DOWN, x, y); for (i in 1..20) touch(MotionEvent.ACTION_MOVE, x - i * 10, y); touch(MotionEvent.ACTION_UP, x - 200, y)
+        assertTrue(acts.count { it == "arrow-1" } in 3..8); assertEquals("Hi. ", text)
+    }
+
+    @Test fun secretFieldsLearnNothing() {
+        type(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        assertFalse(typist.predictive); assertTrue(typist.secret)
+        write("teh dont"); assertEquals("teh dont", text); assertTrue(typist.suggestions.words.isEmpty()); assertTrue(typist.suggester!!.user.all().isEmpty())
+    }
+
+    @Test fun otherLanguages() {
+        type(InputType.TYPE_CLASS_TEXT, "hi")
+        for (k in listOf("न", "म", "स", "्", "त", "े")) tap(k)
+        assertEquals("नमस्ते", text); assertNull("a real word stays", typist.suggestions.auto)
+        shot("hindi"); tap("delete"); assertEquals("नमस्त", text)
+        for (id in listOf("ar", "ru", "de", "ta", "ur", "bn")) { type(InputType.TYPE_CLASS_TEXT, id); shot("lang_$id") }
+        type(InputType.TYPE_CLASS_TEXT, "hinglish"); write("kya haal hai "); assertEquals("kya haal hai ", text)
+        type(InputType.TYPE_CLASS_TEXT, "en"); write("keyb "); assertEquals("half a word is left alone", "keyb ", text)
+    }
+
+    @Test fun looks() {
+        fun look(name: String, dark: Boolean, f: Prefs.() -> Unit) {
+            p.sp.edit().clear().commit(); p.mode = if (dark) 2 else 1; p.f(); v.setLook(Look.of(c, p)); lay(v); shot("look_$name")
+        }
+        v.setKeys(shift = 0)
+        look("light", false) {}
+        look("dark", true) {}
+        look("black", true) { pitchBlack = true }
+        look("ocean_squircle_plump", false) { preset = "ocean"; shape = "squircle"; icons = "plump"; logo = "nature" }
+        look("sunset_leaf_dark", true) { preset = "sunset"; shape = "leaf"; roundness = 80; icons = "solid"; logo = "text"; logoText = "Glass"; border = 50 }
+        look("own_colour", false) { colorSource = 2; accent = 0xFF7C4DE0.toInt(); tint = 100; shape = "circle"; logo = "language"; icons = "duo" }
+        look("clear_cut", true) { preset = "aurora"; glass = 95; frost = 0; shape = "cut"; borderColor = 0xFF12897F.toInt(); special = 1; spaceFill = 1; icons = "line" }
+        look("one_hand", false) { oneHand = 1; numberRow = false; height = 85 }
+        // A photo behind the glass
+        val photo = Bitmap.createBitmap(900, 900, Bitmap.Config.ARGB_8888)
+        val paint = android.graphics.Paint()
+        for (i in 0 until 12) for (j in 0 until 12) { paint.color = android.graphics.Color.HSVToColor(floatArrayOf((i * 31 + j * 17) % 360f, .7f, .9f)); Canvas(photo).drawRect(i * 75f, j * 75f, i * 75f + 75, j * 75f + 75, paint) }
+        p.photoFile.parentFile!!.mkdirs(); p.photoFile.outputStream().use { photo.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        look("photo", false) { this.photo = true; frost = 60; photoDim = 0; glass = 60; spaceFill = 0 }
+        v.setKeys(page = "num"); look("numbers", true) {}
+    }
+
+    @Test fun panels() {
+        val host = object : PanelHost {
+            override fun insert(s: String) = Unit
+            override fun act(name: String) = Unit
+            override fun feedback(kind: Int) = Unit
+            override fun sendImage(f: File) = Unit
+            override fun language(id: String) = Unit
+            override fun reopen() = Unit
+        }
+        val store = com.glasskeyboard.app.data.ClipStore.get(c)
+        store.add("Meeting moved to 4 PM"); store.add("https://example.com/a/long/link/that/goes/on"); store.add("See you tomorrow!"); store.add("Meeting moved to 4 PM")
+        assertEquals(3, store.list().size); store.pin(store.list().last()); assertTrue(store.list()[0].pinned)
+        p.languages = "en,hi,hinglish"
+        for (dark in listOf(false, true)) {
+            p.mode = if (dark) 2 else 1
+            for (name in listOf("emoji", "clip", "grid", "palette", "edit", "sticker", "languages")) {
+                v = KeyboardView(c, v.actions); v.setKeys(panel = true, languageCount = 3); lay(v)
+                val f = FrameLayout(c)
+                f.addView(v)
+                f.addView(Panels(c, v.look, host).build(name), FrameLayout.LayoutParams(-1, v.panelBottom - v.panelTop).apply { topMargin = v.panelTop })
+                lay(f); shot("panel_${name}_${if (dark) "dark" else "light"}", f)
+            }
+        }
+        assertTrue(Emoji.search(c, "heart", 6).isNotEmpty()); assertEquals("🐶", Emoji.search(c, "dog face", 6)[0])
+    }
+}

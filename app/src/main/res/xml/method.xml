@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<input-method xmlns:android="http://schemas.android.com/apk/res/android"
+    android:settingsActivity="com.glasskeyboard.app.ui.MainActivity"
+    android:icon="@mipmap/ic_launcher">
+    <subtype
+        android:label="@string/subtype"
+        android:imeSubtypeMode="keyboard"
+        android:isAsciiCapable="true" />
+</input-method>

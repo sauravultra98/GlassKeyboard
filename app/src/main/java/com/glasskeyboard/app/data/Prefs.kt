@@ -1,0 +1,119 @@
+package com.glasskeyboard.app.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import com.glasskeyboard.app.engine.Languages
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import java.io.File
+import kotlin.properties.ReadWriteProperty
+import kotlin.reflect.KProperty
+
+/** Every choice the user can make. The keyboard and the settings app share one instance; [version] goes up on each change. */
+class Prefs private constructor(context: Context) {
+    val sp: SharedPreferences = context.getSharedPreferences("glass", Context.MODE_PRIVATE)
+    private val _version = MutableStateFlow(0)
+    val version: StateFlow<Int> = _version
+    private val dir = File(context.filesDir, "pics")
+
+    // Theme
+    var mode by int("mode", 0)                      // 0 phone, 1 light, 2 dark
+    var preset by string("preset", "glass")
+    var colorSource by int("color_source", 0)       // 0 the theme's own, 1 wallpaper (Monet), 2 own colour
+    var accent by int("accent", 0xFFD23355.toInt())
+    var tint by int("tint", 40)                     // how strongly the colour fills the whole keyboard
+    var pitchBlack by bool("pitch_black", false)
+    var glow by int("glow", 100)
+    var photo by bool("photo", false)
+    var photoDim by int("photo_dim", 20)
+    var photoBlur by int("photo_blur", 0)
+
+    // Keys
+    var shape by string("shape", "rounded")
+    var roundness by int("roundness", 53)
+    var glass by int("glass", 45)
+    var frost by int("frost", 50)
+    var shine by int("shine", 60)
+    var border by int("border", 25)                 // width, 100 = 4 dp
+    var borderColor by int("border_color", 0)       // 0 = automatic
+    var borderAlpha by int("border_alpha", 100)
+    var shadow by int("shadow", 40)
+    var gap by int("gap", 50)
+    var height by int("height", 100)
+    var keyColor by int("key_color", 0)
+    var textColor by int("text_color", 0)
+    var special by int("special", 0)                // red keys: 0 filled, 1 tinted glass, 2 plain
+    var font by string("font", "sans-serif-medium")
+    var fontSize by int("font_size", 100)
+    var bottomSpace by int("bottom_space", 6)
+
+    // Space bar
+    var logo by string("logo", "star")              // none, star, language, text, picture or an icon name
+    var logoText by string("logo_text", "")
+    var logoColor by int("logo_color", 0)
+    var badge by bool("badge", true)
+    var spaceFill by int("space_fill", 0)           // 0 like the keys, 1 accent, 2 own colour, 3 picture
+    var spaceColor by int("space_color", 0xFF3D4FC4.toInt())
+
+    var icons by string("icons", "glass")
+
+    // Layout
+    var languages by string("languages", "en")
+    var language by string("language", "en")
+    var numberRow by bool("number_row", true)
+    var hints by bool("hints", true)
+    var oneHand by int("one_hand", 0)               // -1 left, 0 off, 1 right
+
+    // Typing
+    var suggestions by bool("suggestions", true)
+    var autoCorrect by bool("autocorrect", true)
+    var autoCaps by bool("autocaps", true)
+    var doubleSpace by bool("double_space", true)
+    var swipe by bool("swipe", true)
+    var trail by bool("trail", true)
+    var learn by bool("learn", true)
+    var popup by bool("popup", true)
+    var vibrate by int("vibrate", 35)
+    var sound by int("sound", 0)
+    var holdMs by int("hold_ms", 320)
+
+    // Clipboard
+    var clipboard by bool("clipboard", true)
+    var clipHours by int("clip_hours", 24)
+    var skinTone by int("skin_tone", 0)
+    var recentEmoji by string("recent_emoji", "")
+
+    // The app itself
+    var autoUpdate by bool("auto_update", true)
+
+    val languageList: List<String> get() = languages.split(",").filter { Languages.has(it) }.ifEmpty { listOf("en") }
+
+    val photoFile get() = File(dir, "background.jpg")
+    val logoFile get() = File(dir, "logo.png")
+    val spaceFile get() = File(dir, "space.jpg")
+
+    /** For changes that are not a value here, like a new picture in the same file. */
+    fun touch() { _version.value++ }
+
+    fun resetLook() {
+        sp.edit().apply {
+            listOf("preset", "color_source", "accent", "tint", "pitch_black", "glow", "photo", "photo_dim", "photo_blur", "shape", "roundness", "glass", "frost",
+                "shine", "border", "border_color", "border_alpha", "shadow", "gap", "height", "key_color", "text_color", "special", "font", "font_size", "bottom_space",
+                "logo", "logo_text", "logo_color", "badge", "space_fill", "space_color", "icons").forEach { remove(it) }
+        }.apply()
+        touch()
+    }
+
+    private fun <T> pref(get: () -> T, set: (T) -> Unit) = object : ReadWriteProperty<Any?, T> {
+        override fun getValue(thisRef: Any?, property: KProperty<*>) = get()
+        override fun setValue(thisRef: Any?, property: KProperty<*>, value: T) { if (get() != value) { set(value); touch() } }
+    }
+    private fun int(k: String, d: Int) = pref({ sp.getInt(k, d) }, { sp.edit().putInt(k, it).apply() })
+    private fun bool(k: String, d: Boolean) = pref({ sp.getBoolean(k, d) }, { sp.edit().putBoolean(k, it).apply() })
+    private fun string(k: String, d: String) = pref({ sp.getString(k, d) ?: d }, { sp.edit().putString(k, it).apply() })
+
+    companion object {
+        @Volatile private var it: Prefs? = null
+        fun get(context: Context): Prefs = it ?: synchronized(this) { it ?: Prefs(context.applicationContext).also { p -> it = p } }
+    }
+}

@@ -1,0 +1,729 @@
+package com.glasskeyboard.app.keyboard
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Rect
+import android.graphics.RectF
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.util.SparseArray
+import android.view.MotionEvent
+import android.view.View
+import android.view.accessibility.AccessibilityEvent
+import androidx.core.graphics.ColorUtils
+import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
+import androidx.customview.widget.ExploreByTouchHelper
+import com.glasskeyboard.app.engine.Dictionary
+import com.glasskeyboard.app.engine.KeyMap
+import com.glasskeyboard.app.engine.Lang
+import com.glasskeyboard.app.engine.Languages
+import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.min
+
+/** What the keys do. */
+interface Actions {
+    fun type(s: String)
+    fun space()
+    fun enter()
+    fun delete()
+    fun deleteWord()
+    fun shift()
+    fun lockShift()
+    fun arrow(d: Int)
+    fun swipe(xs: FloatArray, ys: FloatArray)
+    fun pick(i: Int)
+    fun forget(i: Int)
+    /** A button: "sym", "emoji", "clip", "gear"... */
+    fun act(name: String)
+    /** 0 a key, 1 a long press or step. */
+    fun feedback(kind: Int)
+}
+
+class Key(
+    val out: String, val upper: String = out, val hint: String? = null, val more: List<String> = emptyList(),
+    val act: String? = null, val icon: String? = null, val label: String? = null, val accent: Boolean = false,
+) {
+    val r = RectF()
+    lateinit var path: Path
+    val letter get() = act == null && !accent
+    val digit get() = out.length == 1 && out[0].isDigit()
+}
+
+/** Draws the whole keyboard and turns fingers into [Actions]. */
+@SuppressLint("ViewConstructor")
+class KeyboardView(context: Context, var actions: Actions) : View(context) {
+    var look: Look = Look.of(context); private set
+    var lang: Lang = Languages["en"]; private set
+    /** abc, sym, sym2 or num. */
+    var page = "abc"; private set
+    var shift = 0; private set
+    /** A panel covers the letters. */
+    var panel = false; private set
+    private var enterIcon = "enter"
+    private var languageCount = 1
+    private var words: List<String> = emptyList()
+    private var autoWord = false
+    private var search: String? = null
+    private var showTools = false
+    private var dot = false
+
+    private val p get() = look.p
+    private val dp = resources.displayMetrics.density
+    private var u = dp                                // 1/412 of the width: every size follows it
+    private var keys: List<Key> = emptyList()
+    private class Item(val r: RectF, val act: String, val icon: String? = null, val text: String? = null, val word: Int = -1)
+    private var bar: List<Item> = emptyList()
+    private val barRect = RectF()
+    private val handRect = RectF()
+    private var stepX = 1f
+
+    /** Where panels go: under the bar, above the bottom row. */
+    var panelTop = 0; private set
+    var panelBottom = 0; private set
+    var keyMap = KeyMap(emptyMap()); private set
+    var onKeyMap: (KeyMap) -> Unit = {}
+    /** Set by the keyboard: swiping only makes sense in normal text fields. */
+    var canSwipe = true
+
+    private val pictures = LinkedHashMap<String, Bitmap>()
+    private val ink = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG)
+    private val fingers = SparseArray<Finger>()
+    private var pressedItem: Item? = null
+    private val timer = Handler(Looper.getMainLooper())
+
+    // ---- State ------------------------------------------------------------------------------------------------
+
+    fun setLook(l: Look) { look = l; l.anchor = this; cancel(); layoutKeys(); layoutBar(); requestLayout(); redraw() }
+
+    fun setKeys(
+        lang: Lang = this.lang, page: String = this.page, shift: Int = this.shift, panel: Boolean = this.panel,
+        enterIcon: String = this.enterIcon, languageCount: Int = this.languageCount,
+    ) {
+        val same = lang === this.lang && page == this.page && panel == this.panel && enterIcon == this.enterIcon && languageCount == this.languageCount
+        if (same && shift == this.shift) return
+        this.lang = lang; this.page = page; this.shift = shift; this.panel = panel; this.enterIcon = enterIcon; this.languageCount = languageCount
+        if (!same) { cancel(); layoutKeys(); layoutBar(); requestLayout() }
+        redraw()
+    }
+
+    fun setBar(words: List<String>, autoWord: Boolean, search: String? = null, dot: Boolean = this.dot) {
+        if (words == this.words && autoWord == this.autoWord && search == this.search && dot == this.dot) return
+        this.words = words; this.autoWord = autoWord; this.search = search; this.dot = dot
+        layoutBar(); invalidate()
+    }
+
+    private fun redraw() { invalidate(); access.invalidateRoot() }
+
+    // ---- Layout -----------------------------------------------------------------------------------------------
+
+    private val landscape get() = resources.configuration.let { it.screenWidthDp > it.screenHeightDp && it.screenHeightDp < 500 }
+
+    private fun rowHeights(): FloatArray {
+        val k = p.height / 100f * if (landscape) .74f else 1f
+        val n = if (p.numberRow || page == "num") 44f else 0f
+        return floatArrayOf(n * k, 47f * k, 47f * k, 47f * k, 50f * k)
+    }
+
+    private fun scale(width: Int) = if (landscape) dp * 1.02f else (width / 412f).coerceIn(dp * .72f, dp * 1.45f)
+
+    override fun onMeasure(ws: Int, hs: Int) {
+        val w = MeasureSpec.getSize(ws)
+        u = scale(w)
+        val rows = rowHeights()
+        val gap = 7.5f * p.gap / 50f
+        val h = TOP + BAR + UNDER + rows.sum() + gap * (rows.count { it > 0 } - 1) + 4f + p.bottomSpace
+        setMeasuredDimension(w, (h * u).toInt())
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { u = scale(w); layoutKeys(); layoutBar() }
+
+    private fun layoutKeys() {
+        pictures.clear()
+        if (width == 0) return
+        val side = 5f * u
+        var left = side
+        var right = width - side
+        val max = 700 * dp
+        if (right - left > max) { val c = (left + right) / 2; left = c - max / 2; right = c + max / 2 }
+        val hand = p.oneHand != 0 && !landscape
+        if (hand) { val cut = (right - left) * .16f; if (p.oneHand < 0) right -= cut else left += cut }
+        val gx = 5f * p.gap / 50f * u
+        val gy = 7.5f * p.gap / 50f * u
+        val h = rowHeights()
+        val out = ArrayList<Key>()
+        var y = (TOP + BAR + UNDER) * u
+        panelTop = (y - 2 * u).toInt()
+
+        fun row(list: List<Pair<Key, Float>>, units: Float, height: Float) {
+            val unit = (right - left + gx) / units
+            var x = left + (units - list.map { it.second }.sum()) * unit / 2
+            for ((k, w) in list) {
+                k.r.set(x, y, x + unit * w - gx, y + height * u)
+                k.path = look.shape(k.r, k.act in ROUND, k.act == null && w <= 1.01f)
+                x += unit * w
+                out.add(k)
+            }
+        }
+        fun del(w: Float) = Key("", act = "delete", icon = "del", accent = true) to w
+
+        val abc = page == "abc"
+        val units = if (abc) maxOf(10, lang.rows[0].size, lang.rows[1].size).toFloat() else 10f
+        if (page == "num") {
+            val pad = listOf("1 2 3 + -", "4 5 6 / (", "7 8 9 , )", "* 0 # =")
+            for (i in 0..3) {
+                if (!panel) {
+                    val l = pad[i].split(" ").mapIndexed { n, s -> Key(s, more = NUM_MORE[s] ?: emptyList()) to if (n < 3) 2.2f else 1.2f }
+                    row(if (i == 3) l + del(1.2f) else l, 9f, h[i])
+                }
+                y += h[i] * u + gy
+            }
+        } else {
+            if (p.numberRow) {
+                if (!panel) row((1..10).map { n ->
+                    val d = n % 10
+                    Key(d.toString(), more = listOfNotNull(lang.digit(d)) + Languages.digitPopups[d]) to units / 10f
+                }, units, h[0])
+                y += h[0] * u + gy
+            }
+            val content = if (abc) lang.rows else Languages.symbols[if (page == "sym") 0 else 1]
+            for (r in 0..2) {
+                if (!panel) {
+                    val list = content[r]
+                    val l = ArrayList<Pair<Key, Float>>()
+                    val edge = if (abc) ((units - list.size) / 2f).coerceIn(1f, 1.5f) else 1.5f
+                    if (r == 2) {
+                        if (!abc) l.add(Key("", act = if (page == "sym") "sym2" else "sym", label = if (page == "sym") "=\\<" else "?123", accent = true) to edge)
+                        else if (lang.hasShift) l.add(Key("", act = "shift", icon = "shift", accent = true) to edge)
+                    }
+                    list.forEachIndexed { i, s -> l.add((if (abc) letterKey(s, r, i) else Key(s, more = Languages.symbolPopups[s] ?: emptyList())) to 1f) }
+                    if (r == 2) l.add(del(edge))
+                    row(l, units, h[r + 1])
+                }
+                y += h[r + 1] * u + gy
+            }
+        }
+        panelBottom = (y - gy / 2).toInt()
+
+        val letters = panel || !abc
+        row(listOf(
+            Key("", act = if (letters) "abc" else "sym", label = if (letters) LETTERS[lang.id] ?: "ABC" else "?123", accent = true) to 1.5f,
+            Key(lang.comma, accent = true, more = listOf(lang.question, ";", ":", "'", "\"")) to 1f,
+            Key("", act = "emoji", icon = "smile") to 1f,
+            Key(" ", act = "space") to 4f,
+            Key(lang.period, accent = true, more = listOf(lang.question, "!", if (lang.period == ".") ":" else ".", "…", "@", "/")) to 1f,
+            if (panel) del(1.5f) else Key("", act = "enter", icon = enterIcon, accent = true) to 1.5f,
+        ), 10f, h[4])
+        keys = out
+        if (abc && !panel) mapKeys((right - left + gx) / units)
+
+        handRect.setEmpty()
+        if (hand) {
+            val s = 21 * u
+            val cx = if (p.oneHand < 0) (right + width) / 2 else left / 2
+            val cy = (panelTop + panelBottom) / 2f
+            handRect.set(cx - s, cy - s, cx + s, cy + s)
+        }
+    }
+
+    private fun letterKey(s: String, r: Int, i: Int): Key {
+        val hint = Languages.hints[r].getOrNull(i)
+        val number = if (!p.numberRow && r == 0 && i < 10) ((i + 1) % 10).toString() else null
+        val second = lang.shifted?.get(r)?.get(i)
+        // In scripts with a second layer, the letter behind the key comes first
+        val more = (listOf(second, number, hint) + (lang.popups[s] ?: emptyList())).filterNotNull().distinct()
+        return Key(s, second ?: lang.upper(s), second ?: number ?: hint, more)
+    }
+
+    /** Tells the typing engine where every letter is. */
+    private fun mapKeys(step: Float) {
+        stepX = step
+        val at = HashMap<Char, FloatArray>()
+        val letters = keys.filter { it.letter && !it.digit }
+        fun add(s: String, k: Key) {
+            val c = Dictionary.fold(s).firstOrNull() ?: return
+            if (lang.isWordChar(c)) at.putIfAbsent(c, floatArrayOf(k.r.centerX() / step, k.r.centerY() / step))
+        }
+        for (k in letters) add(k.out, k)
+        for (k in letters) { add(k.upper, k); lang.popups[k.out]?.forEach { if (it.length == 1) add(it, k) } }
+        keyMap = KeyMap(at)
+        onKeyMap(keyMap)
+    }
+
+    private fun layoutBar() {
+        if (width == 0) return
+        barRect.set(4f * u, TOP * u, width - 4f * u, (TOP + BAR) * u)
+        val r = barRect
+        val h = r.height()
+        fun at(x: Float, w: Float) = RectF(x, r.top, x + w, r.bottom)
+        val l = ArrayList<Item>()
+        val q = search
+        if (q != null) {
+            l.add(Item(at(r.left, h), "search_close", "back"))
+            val field = r.width() * .3f
+            l.add(Item(at(r.left + h, field), "none", text = q))
+            val w = min(h * 1.2f, (r.width() - h * 1.2f - field) / words.size.coerceAtLeast(1))
+            words.forEachIndexed { i, s -> l.add(Item(at(r.left + h + field + w * i, w), "word", text = s, word = i)) }
+        } else if (words.isNotEmpty() && !showTools) {
+            l.add(Item(at(r.left, h), "tools", "back"))
+            l.add(Item(at(r.right - h, h), "mic", "mic"))
+            val w = (r.width() - h * 2) / 3
+            // The word that space will write sits in the middle
+            words.take(3).forEachIndexed { i, s -> l.add(Item(at(r.left + h + w * MIDDLE[i], w), "word", text = s, word = i)) }
+        } else {
+            val tools = arrayListOf("clip", "sticker", "gif", "gear", "palette")
+            if (languageCount > 1) tools.add(3, "language")
+            l.add(Item(at(r.left, h), "grid", "grid"))
+            l.add(Item(at(r.right - h, h), "mic", "mic"))
+            val w = (r.width() - h * 2) / tools.size
+            tools.forEachIndexed { i, s ->
+                val name = s == "language"
+                l.add(Item(at(r.left + h + w * i, w), s, if (name) null else s, if (name) lang.short else null))
+            }
+        }
+        bar = l
+        access.invalidateRoot()
+    }
+
+    // ---- Drawing ----------------------------------------------------------------------------------------------
+
+    private fun drawText(c: Canvas, s: String, x: Float, cy: Float, size: Float, color: Int, max: Float, bold: Boolean = false, left: Boolean = false) {
+        ink.style = Paint.Style.FILL
+        ink.typeface = look.font
+        ink.isFakeBoldText = bold
+        ink.color = color
+        ink.textAlign = if (left) Paint.Align.LEFT else Paint.Align.CENTER
+        ink.textSize = size
+        val w = ink.measureText(s)
+        if (w > max) ink.textSize = size * max / w
+        val f = ink.fontMetrics
+        c.drawText(s, x, cy - (f.ascent + f.descent) / 2, ink)
+    }
+
+    private fun drawIcon(c: Canvas, name: String, cx: Float, cy: Float, size: Float, color: Int) {
+        ink.color = color; ink.style = Paint.Style.FILL
+        Icons.draw(c, context, p.icons, name, cx, cy, size, ink)
+    }
+
+    private fun drawKey(c: Canvas, k: Key, pressed: Boolean = false) {
+        val r = k.r
+        if (k.act == "space") { drawSpace(c, k, pressed); return }
+        look.glass(c, k.path, r, if (k.accent) look.accentFill() else null, pressed)
+        val color = if (k.accent) look.accentText() else look.text
+        val fs = p.fontSize / 100f * u
+        val up = shift > 0 && page == "abc"
+        when {
+            k.icon != null -> drawIcon(c, if (k.act == "shift" && shift == 2) "caps" else k.icon, r.centerX(), r.centerY(), 24 * u * (.5f + p.fontSize / 200f), color)
+            k.label != null -> drawText(c, k.label, r.centerX(), r.centerY(), 17 * fs, color, r.width() * .8f)
+            else -> {
+                val hint = k.hint?.takeIf { p.hints && !(up && lang.shifted != null) }
+                val y = r.centerY() + if (k.accent) 5 * u else if (hint != null) 2.5f * u else 0f
+                drawText(c, if (up) k.upper else k.out, r.centerX(), y, 23 * fs, color, r.width() * .92f)
+                if (hint != null) drawText(c, hint, r.right - 7.5f * u, r.top + 9 * u, (if (lang.shifted != null) 11.5f else 10f) * u, look.text2, 13 * u)
+            }
+        }
+        if (k.act == "shift" && shift == 1) { ink.color = color; c.drawCircle(r.centerX(), r.bottom - 7 * u, 2 * u, ink) }
+    }
+
+    private fun drawSpace(c: Canvas, k: Key, pressed: Boolean) {
+        val r = k.r
+        val ground = when (p.spaceFill) { 1 -> look.accent; 2 -> p.spaceColor; else -> 0 }
+        look.glass(c, k.path, r, if (ground != 0) ground else null, pressed)
+        val photo = look.spacePicture
+        if (photo != null) { c.save(); c.clipPath(k.path); Look.cover(c, photo, r, Paint(Paint.FILTER_BITMAP_FLAG)); c.restore() }
+        val onGround = if (ground != 0 && ColorUtils.calculateLuminance(ground) > .45) 0xFF16181A.toInt() else Color.WHITE
+        val quiet = if (ground != 0 || photo != null) onGround else look.text2
+        val cx = r.centerX(); val cy = r.centerY()
+        val word = when (p.logo) { "language" -> lang.name; "text" -> p.logoText; else -> null }
+        val badgeFill = if (ground != 0) 0x26FFFFFF else null
+        if (word != null && word.isNotBlank()) {
+            if (p.badge && p.logo == "text") {
+                ink.typeface = look.font; ink.textSize = 14.5f * u
+                val w = (ink.measureText(word) + 28 * u).coerceAtMost(r.width() - 12 * u)
+                val b = RectF(cx - w / 2, cy - 15 * u, cx + w / 2, cy + 15 * u)
+                look.glass(c, look.pill(b), b, badgeFill)
+            }
+            drawText(c, word, cx, cy, 14.5f * u, if (p.logoColor != 0) p.logoColor else quiet, r.width() * .8f)
+        } else if (word == null && p.logo != "none") {
+            val rad = min(20 * u, r.height() / 2 - 4 * u)
+            if (p.badge) { val b = RectF(cx - rad, cy - rad, cx + rad, cy + rad); look.glass(c, look.pill(b), b, badgeFill) }
+            val own = look.logoPicture
+            if (p.logo == "picture" && own != null) {
+                val q = if (p.badge) rad * .92f else rad
+                c.save()
+                if (p.badge) c.clipPath(look.pill(RectF(cx - q, cy - q, cx + q, cy + q)))
+                val s = if (p.badge) 2 * q / min(own.width, own.height) else 2 * q / maxOf(own.width, own.height)
+                c.drawBitmap(own, null, RectF(cx - own.width * s / 2, cy - own.height * s / 2, cx + own.width * s / 2, cy + own.height * s / 2), Paint(Paint.FILTER_BITMAP_FLAG))
+                c.restore()
+            } else {
+                val color = if (p.logoColor != 0) p.logoColor else if (ground != 0 || (photo != null && !p.badge)) onGround else look.accentOnGlass
+                drawIcon(c, if (p.logo == "picture") "star" else p.logo, cx, cy, rad * 1.2f, color)
+            }
+        }
+        // With more than one language, show which one is on
+        if (languageCount > 1 && word == null && r.width() > 130 * u) drawText(c, lang.short, r.right - 21 * u, cy, 11 * u, quiet, 26 * u)
+    }
+
+    /** Everything that stays the same while fingers move is kept as one picture. */
+    private fun still(): Bitmap {
+        val id = "$page/${lang.id}/$shift/$panel"
+        pictures[id]?.let { return it }
+        val b = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val c = Canvas(b)
+        look.drawBackground(c, width, height)
+        look.glass(c, look.pill(barRect), barRect)
+        for (k in keys) drawKey(c, k)
+        if (!handRect.isEmpty) { look.glass(c, look.pill(handRect), handRect); drawIcon(c, "close", handRect.centerX(), handRect.centerY(), 20 * u, look.text) }
+        if (pictures.size >= 3) pictures.remove(pictures.keys.first())
+        pictures[id] = b
+        return b
+    }
+
+    override fun onDraw(c: Canvas) {
+        if (width == 0 || height == 0) return
+        c.drawBitmap(still(), 0f, 0f, null)
+        drawBar(c)
+        for (i in 0 until fingers.size()) { val f = fingers.valueAt(i); val k = f.key; if (k != null && !f.swiping) drawKey(c, k, true) }
+        if (p.trail) for (i in 0 until fingers.size()) drawTrail(c, fingers.valueAt(i))
+        for (i in 0 until fingers.size()) drawBubble(c, fingers.valueAt(i))
+    }
+
+    private fun drawBar(c: Canvas) {
+        ink.style = Paint.Style.FILL
+        val h = barRect.height()
+        val line = ColorUtils.setAlphaComponent(look.text, 50)
+        for (it in bar) {
+            val r = it.r
+            val cx = r.centerX(); val cy = r.centerY()
+            if (it.act in ENDS) { val q = RectF(cx - h / 2 + 2 * u, cy - h / 2 + 2 * u, cx + h / 2 - 2 * u, cy + h / 2 - 2 * u); look.glass(c, look.pill(q), q, flat = true) }
+            if (it === pressedItem) { ink.color = if (look.dark) 0x26FFFFFF else 0x16000000; c.drawRoundRect(r.left, r.top + 2 * u, r.right, r.bottom - 2 * u, h / 2, h / 2, ink) }
+            when {
+                it.word >= 0 && search != null -> drawText(c, it.text!!, cx, cy, 22 * u, look.text, r.width())
+                it.word >= 0 -> {
+                    drawText(c, it.text!!, cx, cy, 16 * u, look.text, r.width() - 14 * u, bold = it.word == 0 && autoWord)
+                    if (words.size > 1 && it.word == 0) for (x in listOf(r.left, r.right)) { ink.color = line; c.drawRect(x - .5f * u, r.top + h * .27f, x + .5f * u, r.bottom - h * .27f, ink) }
+                }
+                it.act == "none" -> drawText(c, it.text!!.ifEmpty { "Search emoji" }, r.left + 6 * u, cy, 15 * u, if (it.text.isEmpty()) look.text2 else look.text, r.width() - 10 * u, left = true)
+                it.text != null -> {
+                    ink.color = look.text; ink.style = Paint.Style.STROKE; ink.strokeWidth = 1.6f * u
+                    c.drawRoundRect(cx - 15 * u, cy - 10.5f * u, cx + 15 * u, cy + 10.5f * u, 6 * u, 6 * u, ink)
+                    drawText(c, it.text, cx, cy, 12 * u, look.text, 24 * u, bold = true)
+                }
+                it.icon != null -> drawIcon(c, it.icon, cx, cy, (if (it.icon == "gif") 30 else 21) * u, look.text)
+            }
+            if (dot && it.act == "gear") { ink.color = look.accent; c.drawCircle(cx + 10 * u, cy - 9 * u, 3.5f * u, ink) }
+        }
+    }
+
+    private fun drawBubble(c: Canvas, f: Finger) {
+        val k = f.key ?: return
+        if (f.swiping || f.done && f.choices.isEmpty()) return
+        if (f.choices.isEmpty()) {
+            if (!p.popup || k.act != null || hidden) return
+            val w = maxOf(k.r.width() * 1.25f, 44 * u); val h = 50 * u
+            val x = k.r.centerX().coerceIn(w / 2 + 2 * u, width - w / 2 - 2 * u)
+            val top = (k.r.top - h - 5 * u).coerceAtLeast(u)
+            val r = RectF(x - w / 2, top, x + w / 2, top + h)
+            look.glass(c, look.pill(r, 16 * u), r, look.float)
+            drawText(c, if (shift > 0 && page == "abc") k.upper else k.out, x, r.centerY(), 28 * u, look.text, w - 8 * u)
+            return
+        }
+        val r = f.box
+        look.glass(c, look.pill(r, 18 * u), r, look.float)
+        f.choices.forEachIndexed { i, s ->
+            val cell = f.cell(i)
+            val on = i == f.chosen
+            if (on) { ink.color = look.accent; ink.style = Paint.Style.FILL; c.drawRoundRect(cell.left + 3 * u, cell.top + 3 * u, cell.right - 3 * u, cell.bottom - 3 * u, 14 * u, 14 * u, ink) }
+            drawText(c, SHOWN[s] ?: s, cell.centerX(), cell.centerY(), 22 * u, if (on) look.onAccent else look.text, cell.width() - 6 * u)
+        }
+    }
+
+    /** No letter bubbles while a password is typed. */
+    var hidden = false
+
+    private fun drawTrail(c: Canvas, f: Finger) {
+        if (!f.swiping) return
+        val n = f.xs.size
+        ink.style = Paint.Style.STROKE; ink.strokeCap = Paint.Cap.ROUND
+        val from = maxOf(1, n - 70)
+        for (j in from until n) {
+            val a = (j - from + 1f) / (n - from)
+            ink.color = ColorUtils.setAlphaComponent(look.accent, (210 * a).toInt())
+            ink.strokeWidth = (2 + 6 * a) * u
+            c.drawLine(f.xs[j - 1], f.ys[j - 1], f.xs[j], f.ys[j], ink)
+        }
+        ink.style = Paint.Style.FILL; ink.strokeCap = Paint.Cap.BUTT
+    }
+
+    // ---- Fingers ----------------------------------------------------------------------------------------------
+
+    private inner class Finger(val key: Key?, val item: Item?, val x0: Float, val y0: Float) {
+        val xs = arrayListOf(x0)
+        val ys = arrayListOf(y0)
+        var swiping = false
+        var done = false
+        var moved = false
+        var last = x0
+        var repeats = 0
+        var choices: List<String> = emptyList()
+        var chosen = 0
+        val box = RectF()
+        private var columns = 1
+        private val ch get() = 48 * u
+        val hold = Runnable { held(this) }
+
+        fun open(list: List<String>) {
+            choices = list
+            val k = key!!
+            columns = min(list.size, 6)
+            val cw = 42 * u
+            val w = cw * columns; val h = ch * ((list.size + columns - 1) / columns)
+            val left = (k.r.centerX() - cw / 2).coerceIn(3 * u, maxOf(3 * u, width - w - 3 * u))
+            val top = (k.r.top - h - 4 * u).coerceAtLeast(u)
+            box.set(left, top, left + w, top + h)
+        }
+        fun cell(i: Int): RectF {
+            val cw = box.width() / columns
+            val x = box.left + cw * place(i % columns); val y = box.top + ch * (i / columns)
+            return RectF(x, y, x + cw, y + ch)
+        }
+        /** The first choice sits right above the finger, even when the box had to move left. */
+        private val first get() = ((key!!.r.centerX() - box.left) / (box.width() / columns)).toInt().coerceIn(0, columns - 1)
+        private fun place(i: Int) = (i + first) % columns
+        fun choose(x: Float, y: Float) {
+            val col = ((x - box.left) / (box.width() / columns)).toInt().coerceIn(0, columns - 1)
+            val rows = (choices.size + columns - 1) / columns
+            val row = if (rows == 1) 0 else ((y + 40 * u - box.top) / ch).toInt().coerceIn(0, rows - 1)
+            chosen = (row * columns + (col - first + columns) % columns).coerceAtMost(choices.size - 1)
+        }
+    }
+
+    private fun choices(k: Key): List<String> = when {
+        shift == 0 || page != "abc" || !k.letter -> k.more
+        lang.shifted != null -> (listOf(k.out) + k.more.drop(1)).distinct()
+        else -> k.more.map { lang.upper(it) }
+    }
+
+    private fun keyAt(x: Float, y: Float): Key? {
+        var best: Key? = null
+        var bd = (30 * u) * (30 * u)
+        for (k in keys) {
+            val dx = maxOf(k.r.left - x, x - k.r.right, 0f); val dy = maxOf(k.r.top - y, y - k.r.bottom, 0f)
+            val d = dx * dx + dy * dy
+            if (d < bd) { bd = d; best = k }
+        }
+        return best
+    }
+
+    private fun cancel() {
+        for (i in 0 until fingers.size()) fingers.valueAt(i).let { it.done = true; timer.removeCallbacks(it.hold) }
+        fingers.clear(); pressedItem = null; invalidate()
+    }
+
+    override fun onDetachedFromWindow() { super.onDetachedFromWindow(); cancel(); pictures.clear() }
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        val i = e.actionIndex
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                if (e.actionMasked == MotionEvent.ACTION_DOWN) cancel()
+                // The next finger lands before the last one lifts: the first letter counts now
+                (0 until fingers.size()).map { fingers.valueAt(it) }.forEach { f -> if (!f.done && !f.swiping && f.key != null && (f.key.act == null || f.key.act == "space")) finish(f) }
+                down(e.getPointerId(i), e.getX(i), e.getY(i))
+            }
+            MotionEvent.ACTION_MOVE -> for (j in 0 until e.pointerCount) {
+                val f = fingers[e.getPointerId(j)] ?: continue
+                for (h in 0 until e.historySize) move(f, e.getHistoricalX(j, h), e.getHistoricalY(j, h))
+                move(f, e.getX(j), e.getY(j))
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
+                val id = e.getPointerId(i)
+                val f = fingers[id]
+                fingers.remove(id)
+                if (f != null && !f.done) finish(f)
+                invalidate()
+            }
+            MotionEvent.ACTION_CANCEL -> cancel()
+        }
+        return true
+    }
+
+    private fun down(id: Int, x: Float, y: Float) {
+        if (handRect.contains(x, y)) { actions.feedback(0); actions.act("one"); return }
+        if (y < barRect.bottom + 4 * u) {
+            val it = bar.filter { b -> b.act != "none" }.minByOrNull { b -> maxOf(b.r.left - x, x - b.r.right, 0f) } ?: return
+            pressedItem = it
+            val f = Finger(null, it, x, y)
+            fingers.put(id, f)
+            if (it.word >= 0 && search == null) timer.postDelayed(f.hold, 600)
+            invalidate()
+            return
+        }
+        val k = keyAt(x, y) ?: return
+        val f = Finger(k, null, x, y)
+        fingers.put(id, f)
+        actions.feedback(0)
+        when (k.act) {
+            "delete" -> { timer.postDelayed(f.hold, 380); actions.delete() }
+            "space", "shift", "emoji", "enter" -> timer.postDelayed(f.hold, 450)
+            null -> if (k.more.isNotEmpty()) timer.postDelayed(f.hold, p.holdMs.toLong())
+        }
+        invalidate()
+    }
+
+    /** The finger stayed down. */
+    private fun held(f: Finger) {
+        if (f.done || f.swiping) return
+        val k = f.key
+        if (k == null) { f.done = true; pressedItem = null; actions.feedback(1); actions.forget(f.item!!.word); invalidate(); return }
+        when (k.act) {
+            "delete" -> {
+                f.repeats++
+                if (f.repeats > 22) { timer.postDelayed(f.hold, 190); actions.deleteWord() } else { timer.postDelayed(f.hold, 52); actions.delete() }
+                actions.feedback(1)
+            }
+            "space" -> { f.done = true; actions.feedback(1); actions.act("languages") }
+            "shift" -> { f.done = true; actions.feedback(1); actions.lockShift() }
+            "emoji" -> { f.done = true; actions.feedback(1); actions.act("sticker") }
+            "enter" -> { f.done = true; actions.feedback(1); actions.type("\n") }
+            null -> { f.open(choices(k)); actions.feedback(1) }
+        }
+        invalidate()
+    }
+
+    private fun move(f: Finger, x: Float, y: Float) {
+        if (f.done) return
+        val k = f.key
+        if (k == null) {
+            // Sliding off the bar cancels the tap
+            if (abs(y - f.y0) > 40 * u || abs(x - f.x0) > 60 * u) { f.done = true; timer.removeCallbacks(f.hold); pressedItem = null; invalidate() }
+            return
+        }
+        if (f.choices.isNotEmpty()) { val o = f.chosen; f.choose(x, y); if (o != f.chosen) { actions.feedback(1); invalidate() }; return }
+        when (k.act) {
+            "space" -> {
+                if (!f.moved && abs(x - f.x0) > 14 * u) { f.moved = true; f.last = x; timer.removeCallbacks(f.hold) }
+                if (f.moved) {
+                    val step = 10 * u
+                    while (abs(x - f.last) >= step) { val d = if (x > f.last) 1 else -1; f.last += d * step; actions.arrow(d); actions.feedback(1) }
+                }
+            }
+            "delete" -> if (f.repeats == 0) {
+                if (!f.moved && f.x0 - x > 26 * u) { f.moved = true; timer.removeCallbacks(f.hold) }
+                if (f.moved && f.last - x > 30 * u) { f.last -= 30 * u; actions.deleteWord(); actions.feedback(1) }
+            }
+            null -> {
+                if (!k.letter || k.digit || page != "abc" || !p.swipe || !canSwipe || fingers.size() > 1) return
+                if (hypot(x - f.xs.last(), y - f.ys.last()) > 1.5f * dp) { f.xs.add(x); f.ys.add(y) }
+                if (!f.swiping && hypot(x - f.x0, y - f.y0) > stepX * .85f && !k.r.contains(x, y)) { f.swiping = true; timer.removeCallbacks(f.hold) }
+                if (f.swiping) invalidate()
+            }
+        }
+    }
+
+    private fun finish(f: Finger) {
+        f.done = true
+        timer.removeCallbacks(f.hold)
+        val it = f.item
+        if (it != null) { pressedItem = null; actions.feedback(0); press(it); invalidate(); return }
+        val k = f.key ?: return
+        when {
+            f.swiping -> if (f.xs.size > 3) { showTools = false; actions.swipe(FloatArray(f.xs.size) { i -> f.xs[i] / stepX }, FloatArray(f.ys.size) { i -> f.ys[i] / stepX }) }
+            f.choices.isNotEmpty() -> actions.type(f.choices[f.chosen])
+            k.act == "delete" || k.act == "space" && f.moved -> Unit
+            else -> press(k)
+        }
+    }
+
+    private fun press(k: Key) {
+        if (k.act == null || k.act == "space") { if (showTools) { showTools = false; layoutBar() } }
+        when (k.act) {
+            null -> actions.type(if (shift > 0 && page == "abc" && k.letter) k.upper else k.out)
+            "space" -> actions.space()
+            "enter" -> actions.enter()
+            "delete" -> actions.delete()
+            "shift" -> actions.shift()
+            else -> actions.act(k.act)
+        }
+    }
+
+    private fun press(it: Item) {
+        if (it.word >= 0) actions.pick(it.word)
+        else if (it.act == "tools") { showTools = true; layoutBar(); invalidate() }
+        else actions.act(it.act)
+    }
+
+    // ---- TalkBack ---------------------------------------------------------------------------------------------
+
+    private val access: ExploreByTouchHelper = object : ExploreByTouchHelper(this) {
+        override fun getVirtualViewAt(x: Float, y: Float): Int {
+            bar.forEachIndexed { i, b -> if (b.r.contains(x, y)) return 1000 + i }
+            return keyAt(x, y)?.let { keys.indexOf(it) } ?: INVALID_ID
+        }
+        override fun getVisibleVirtualViews(ids: MutableList<Int>) { bar.indices.forEach { ids.add(1000 + it) }; ids.addAll(keys.indices) }
+        override fun onPopulateNodeForVirtualView(id: Int, node: AccessibilityNodeInfoCompat) {
+            val r = if (id >= 1000) bar.getOrNull(id - 1000)?.r else keys.getOrNull(id)?.r
+            node.contentDescription = nameOf(id)
+            val b = Rect(0, 0, 1, 1)
+            r?.round(b)
+            @Suppress("DEPRECATION")
+            node.setBoundsInParent(b)
+            node.className = "android.widget.Button"
+            node.addAction(AccessibilityNodeInfoCompat.ACTION_CLICK)
+        }
+        override fun onPopulateEventForVirtualView(id: Int, event: AccessibilityEvent) { event.contentDescription = nameOf(id) }
+        override fun onPerformActionForVirtualView(id: Int, action: Int, args: Bundle?): Boolean {
+            if (action != AccessibilityNodeInfoCompat.ACTION_CLICK) return false
+            actions.feedback(0)
+            if (id >= 1000) bar.getOrNull(id - 1000)?.let { press(it) } else keys.getOrNull(id)?.let { press(it) }
+            return true
+        }
+    }
+
+    init {
+        look.anchor = this
+        isFocusable = false
+        ViewCompat.setAccessibilityDelegate(this, access)
+    }
+
+    override fun dispatchHoverEvent(event: MotionEvent) = access.dispatchHoverEvent(event) || super.dispatchHoverEvent(event)
+
+    private fun nameOf(id: Int): String {
+        if (id >= 1000) { val b = bar.getOrNull(id - 1000) ?: return "key"; return if (b.word >= 0) b.text!! else NAMES[b.act] ?: b.act }
+        val k = keys.getOrNull(id) ?: return "key"
+        return k.act?.let { NAMES[it] ?: it } ?: SPOKEN[k.out] ?: if (shift > 0) k.upper else k.out
+    }
+
+    /** For tests: the middle of a key or bar button. */
+    fun find(what: String): Pair<Float, Float>? =
+        (keys.firstOrNull { it.act == what || it.act == null && it.out == what }?.r ?: bar.firstOrNull { it.act == what || it.text == what }?.r)?.let { it.centerX() to it.centerY() }
+
+    private companion object {
+        const val TOP = 5f
+        const val BAR = 36f
+        const val UNDER = 9f
+        val MIDDLE = intArrayOf(1, 0, 2)
+        val ROUND = setOf("sym", "abc", "enter", "space")
+        val ENDS = setOf("grid", "mic", "tools", "search_close")
+        val LETTERS = mapOf("ru" to "АБВ", "ar" to "أبج", "ur" to "ابپ", "hi" to "कखग", "bn" to "কখগ", "ta" to "கஙச", "te" to "కఖగ", "ml" to "കഖഗ")
+        val SHOWN = mapOf("\u200c" to "ZWNJ", "\u200d" to "ZWJ")
+        val NUM_MORE = mapOf("0" to listOf("+"), "*" to listOf("."), "," to listOf("."), "#" to listOf("%"))
+        val NAMES = mapOf(
+            "space" to "Space", "enter" to "Enter", "delete" to "Delete", "shift" to "Shift", "sym" to "Symbols", "sym2" to "More symbols", "abc" to "Letters", "emoji" to "Emoji",
+            "grid" to "All tools", "clip" to "Clipboard", "sticker" to "Stickers", "gif" to "GIFs", "gear" to "Settings", "palette" to "Themes", "mic" to "Voice typing",
+            "tools" to "Show tools", "language" to "Next language", "search_close" to "Close search", "none" to "Emoji search",
+        )
+        val SPOKEN = mapOf(
+            "," to "Comma", "." to "Full stop", "?" to "Question mark", "!" to "Exclamation mark", "'" to "Apostrophe", "@" to "At", "#" to "Hash", "-" to "Dash", "_" to "Underscore",
+            "/" to "Slash", "\"" to "Quote", ":" to "Colon", ";" to "Semicolon", "(" to "Open bracket", ")" to "Close bracket", "&" to "And", "*" to "Star",
+        )
+    }
+}

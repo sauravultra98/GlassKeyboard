@@ -1,0 +1,550 @@
+package com.glasskeyboard.app.ui
+
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.view.inputmethod.InputMethodManager
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.glasskeyboard.app.App
+import com.glasskeyboard.app.BuildConfig
+import com.glasskeyboard.app.core.UpdateJob
+import com.glasskeyboard.app.core.UpdateState
+import com.glasskeyboard.app.core.Updater
+import com.glasskeyboard.app.data.Prefs
+import com.glasskeyboard.app.data.StickerStore
+import com.glasskeyboard.app.engine.Languages
+import com.glasskeyboard.app.engine.UserWords
+import com.glasskeyboard.app.keyboard.Actions
+import com.glasskeyboard.app.keyboard.KeyboardView
+import com.glasskeyboard.app.keyboard.Look
+import com.glasskeyboard.app.keyboard.Presets
+import com.glasskeyboard.app.keyboard.SHAPES
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import com.glasskeyboard.app.keyboard.Icons as PackIcons
+
+class MainActivity : ComponentActivity() {
+    private val page = mutableStateOf("")
+    /** Goes up whenever the app comes back to the front: the setup steps look again. */
+    private val resumed = mutableIntStateOf(0)
+    private val updater get() = (application as App).updater
+
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        open(intent)
+        val p = Prefs.get(this)
+        updater.dailyCheck(p.autoUpdate)
+        setContent {
+            val v by p.version.collectAsState()
+            val dark = remember(v, resumed.intValue) { Look.isDark(this, p) }
+            LaunchedEffect(dark) {
+                val s = if (dark) SystemBarStyle.dark(0) else SystemBarStyle.light(0, 0)
+                enableEdgeToEdge(s, s)
+            }
+            val seed = remember(v, dark) { Look(this, p, dark).accent }
+            GlassTheme(dark, p.colorSource == 1, seed, p.pitchBlack) {
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) { Pages(p, v, page.value, { page.value = it }, resumed.intValue, updater) }
+            }
+        }
+    }
+
+    private fun open(i: Intent?) {
+        if (i?.hasExtra(UpdateJob.EXTRA_UPDATE) == true) page.value = "updates" else i?.getStringExtra("page")?.let { page.value = it }
+        UpdateJob.clear(this)
+    }
+
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); open(intent) }
+    override fun onStart() { super.onStart(); Updater.foreground = true }
+    override fun onStop() { super.onStop(); Updater.foreground = false }
+    override fun onResume() { super.onResume(); resumed.intValue++; updater.onResumed() }
+    override fun onWindowFocusChanged(has: Boolean) { super.onWindowFocusChanged(has); if (has) resumed.intValue++ }
+}
+
+private val TITLES = mapOf(
+    "" to "Glass Keyboard", "theme" to "Theme", "keys" to "Keys", "space" to "Space bar", "icons" to "Icons", "languages" to "Languages", "typing" to "Typing", "layout" to "Layout",
+    "feel" to "Sound and vibration", "clipboard" to "Clipboard", "stickers" to "Stickers and GIFs", "updates" to "App updates", "about" to "About",
+)
+private val WITH_PREVIEW = setOf("theme", "keys", "space", "icons", "layout")
+
+@Composable
+private fun Pages(p: Prefs, version: Int, page: String, go: (String) -> Unit, resumed: Int, updater: Updater) {
+    val adding = page == "add_sticker" || page == "add_gif"
+    val now = if (adding) "stickers" else page
+    BackHandler(now != "") { go("") }
+    Column(Modifier.fillMaxSize().statusBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(Modifier.fillMaxWidth().height(58.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (now != "") IconButton({ go("") }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") } else Spacer(Modifier.size(14.dp))
+            Text(TITLES[now] ?: "", style = MaterialTheme.typography.titleLarge)
+        }
+        if (now in WITH_PREVIEW) Preview(p, version)
+        AnimatedContent(now, Modifier.weight(1f), transitionSpec = { (fadeIn(tween(240)) + slideInVertically(tween(240)) { it / 60 }) togetherWith fadeOut(tween(120)) }, label = "page") { at ->
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().navigationBarsPadding().padding(bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.widthIn(max = 640.dp)) {
+                    // Reading the version redraws the page after every change
+                    version.let { _ ->
+                        when (at) {
+                            "" -> Home(p, go, resumed, updater)
+                            "theme" -> ThemePage(p)
+                            "keys" -> KeysPage(p)
+                            "space" -> SpacePage(p)
+                            "icons" -> IconsPage(p)
+                            "languages" -> LanguagesPage(p)
+                            "typing" -> TypingPage(p)
+                            "layout" -> LayoutPage(p)
+                            "feel" -> FeelPage(p)
+                            "clipboard" -> ClipboardPage(p)
+                            "stickers" -> StickersPage(if (adding) page else null) { go("stickers") }
+                            "updates" -> UpdatesPage(p, updater)
+                            "about" -> AboutPage()
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private object NoActions : Actions {
+    override fun type(s: String) = Unit
+    override fun space() = Unit
+    override fun enter() = Unit
+    override fun delete() = Unit
+    override fun deleteWord() = Unit
+    override fun shift() = Unit
+    override fun lockShift() = Unit
+    override fun arrow(d: Int) = Unit
+    override fun swipe(xs: FloatArray, ys: FloatArray) = Unit
+    override fun pick(i: Int) = Unit
+    override fun forget(i: Int) = Unit
+    override fun act(name: String) = Unit
+    override fun feedback(kind: Int) = Unit
+}
+
+/** The real keyboard, a little smaller, following every change. */
+@Composable
+private fun Preview(p: Prefs, version: Int) {
+    val shape = RoundedCornerShape(24.dp)
+    Box(Modifier.padding(horizontal = 40.dp, vertical = 4.dp).widthIn(max = 420.dp).clip(shape).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)) {
+        AndroidView({ KeyboardView(it, NoActions) }, Modifier.fillMaxWidth()) { v ->
+            version.let { _ -> v.setLook(Look.of(v.context, p)); v.setKeys(lang = Languages[p.language], languageCount = p.languageList.size) }
+        }
+    }
+}
+
+private fun enabled(c: Context) = c.getSystemService(InputMethodManager::class.java).enabledInputMethodList.any { it.packageName == c.packageName }
+private fun chosen(c: Context) = Settings.Secure.getString(c.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)?.startsWith(c.packageName + "/") == true
+
+@Composable
+private fun Home(p: Prefs, go: (String) -> Unit, resumed: Int, updater: Updater) {
+    val c = LocalContext.current
+    val on = remember(resumed) { enabled(c) }
+    val active = remember(resumed) { chosen(c) }
+    if (!on || !active) {
+        Column(Modifier.fillMaxWidth().padding(16.dp).clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.primaryContainer).padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(if (!on) "Step 1 of 2: turn the keyboard on" else "Step 2 of 2: choose it", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+            Text(
+                if (!on) "Android warns about every keyboard that is not its own. Glass Keyboard keeps what you type on this phone; it goes online only to look for updates." else "Pick Glass Keyboard in the list that opens.",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+            Button({ if (!on) c.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) else c.getSystemService(InputMethodManager::class.java).showInputMethodPicker() }) { Text(if (!on) "Open keyboard settings" else "Choose keyboard") }
+        }
+    } else {
+        var t by remember { mutableStateOf("") }
+        OutlinedTextField(t, { t = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), placeholder = { Text("Try it here") }, shape = RoundedCornerShape(24.dp), maxLines = 4)
+    }
+    val s by updater.state.collectAsState()
+    if (s is UpdateState.Available || s is UpdateState.Downloaded) Group(null) {
+        row { LinkRow(Icons.Rounded.SystemUpdate, "Version ${s.let { (it as? UpdateState.Available)?.release ?: (it as UpdateState.Downloaded).release }.version} is out", "Tap to see what is new") { go("updates") } }
+    }
+    Group("Look") {
+        row { LinkRow(Icons.Rounded.Palette, "Theme", "Colours, wallpaper colours, photo, dark mode", if (p.photo) "Photo" else Presets[p.preset].name) { go("theme") } }
+        row { LinkRow(Icons.Rounded.Keyboard, "Keys", "Shape, border, glass, frost, size", SHAPES.first { it.first == p.shape }.second) { go("keys") } }
+        row { LinkRow(Icons.Rounded.SpaceBar, "Space bar", "Logo and background") { go("space") } }
+        row { LinkRow(Icons.Rounded.Interests, "Icons", "Icon packs", PackIcons.packs.first { it.first == p.icons }.second) { go("icons") } }
+    }
+    Group("Typing") {
+        row { LinkRow(Icons.Rounded.Language, "Languages", null, p.languageList.joinToString { Languages[it].short }) { go("languages") } }
+        row { LinkRow(Icons.Rounded.Spellcheck, "Typing", "Swipe, correction, suggestions, learned words") { go("typing") } }
+        row { LinkRow(Icons.Rounded.GridView, "Layout", "Number row, corner symbols, one hand") { go("layout") } }
+        row { LinkRow(Icons.Rounded.Vibration, "Sound and vibration") { go("feel") } }
+    }
+    Group("More") {
+        row { LinkRow(Icons.Rounded.ContentPaste, "Clipboard", null, if (p.clipboard) "On" else "Off") { go("clipboard") } }
+        row { LinkRow(Icons.Rounded.EmojiEmotions, "Stickers and GIFs", "Your own pictures") { go("stickers") } }
+        row { LinkRow(Icons.Rounded.SystemUpdate, "App updates", null, BuildConfig.VERSION_NAME) { go("updates") } }
+        row { LinkRow(Icons.Rounded.Info, "About", "Privacy, licences") { go("about") } }
+    }
+}
+
+/** Picks one picture and hands back a copy no larger than [side] pixels. */
+@Composable
+private fun picturePicker(side: Int, png: Boolean, file: () -> File, done: () -> Unit): () -> Unit {
+    val c = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) scope.launch {
+            if (withContext(Dispatchers.IO) { savePicture(c, uri, file(), side, png) }) done() else Toast.makeText(c, "Could not open that picture", Toast.LENGTH_SHORT).show()
+        }
+    }
+    return { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+}
+
+private fun savePicture(c: Context, uri: Uri, out: File, side: Int, png: Boolean): Boolean = runCatching {
+    val b = if (Build.VERSION.SDK_INT >= 28) android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(c.contentResolver, uri)) { d, i, _ ->
+        d.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
+        val s = side.toFloat() / maxOf(i.size.width, i.size.height)
+        if (s < 1) d.setTargetSize((i.size.width * s).toInt().coerceAtLeast(1), (i.size.height * s).toInt().coerceAtLeast(1))
+    } else c.contentResolver.openInputStream(uri)!!.use { android.graphics.BitmapFactory.decodeStream(it)!! }.let { o ->
+        val s = side.toFloat() / maxOf(o.width, o.height)
+        if (s < 1) android.graphics.Bitmap.createScaledBitmap(o, (o.width * s).toInt().coerceAtLeast(1), (o.height * s).toInt().coerceAtLeast(1), true) else o
+    }
+    out.parentFile?.mkdirs()
+    out.outputStream().use { b.compress(if (png) android.graphics.Bitmap.CompressFormat.PNG else android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }
+}.getOrDefault(false)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ThemePage(p: Prefs) {
+    val dark = Look.isDark(LocalContext.current, p)
+    val photo = picturePicker(1600, false, { p.photoFile }) { p.photo = true; p.pitchBlack = false; p.touch() }
+    Group("Mode") {
+        row { ChoiceRow(null, listOf(0 to "Follow phone", 1 to "Light", 2 to "Dark"), p.mode) { p.mode = it } }
+        row { SwitchRow(null, "Pitch black in dark", "A fully black background, best on OLED screens", p.pitchBlack) { p.pitchBlack = it } }
+    }
+    Group("Background") {
+        row {
+            FlowRow(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                for (s in Presets.all) {
+                    val pal = if (dark) s.dark else s.light
+                    val on = !p.photo && p.preset == s.id
+                    Column(Modifier.clip(RoundedCornerShape(14.dp)).clickable { p.photo = false; p.preset = s.id }, horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.size(70.dp, 50.dp).clip(RoundedCornerShape(14.dp)).background(Color(pal.top)).border(if (on) 2.5.dp else 1.dp, if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp))) {
+                            Box(Modifier.align(Alignment.CenterEnd).padding(end = 10.dp).size(20.dp).clip(CircleShape).background(Color(pal.glows[1].color)))
+                            Box(Modifier.align(Alignment.CenterStart).padding(start = 12.dp).size(20.dp).clip(CircleShape).background(Color(pal.accent)))
+                        }
+                        Text(s.name, Modifier.padding(4.dp), style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+        }
+        row { LinkRow(Icons.Rounded.Image, "My photo", if (p.photoFile.exists()) "Tap to choose another" else "Put a picture behind the keys") { photo() } }
+        if (p.photoFile.exists()) row { SwitchRow(null, "Show the photo", null, p.photo) { p.photo = it } }
+        if (p.photo) {
+            row { SliderRow("Photo blur", p.photoBlur) { p.photoBlur = it } }
+            row { SliderRow(if (dark) "Darken the photo" else "Lighten the photo", p.photoDim, 0..90) { p.photoDim = it } }
+        } else row { SliderRow("Glow", p.glow, hint = "The soft colours behind the glass") { p.glow = it } }
+    }
+    Group("Colour") {
+        row { ChoiceRow("Colour from", listOf(0 to "The theme", 1 to "Wallpaper (Monet)", 2 to "My own"), p.colorSource) { p.colorSource = it } }
+        if (p.colorSource == 2) row { ColourRow("My colour", p.accent, false) { p.accent = it } }
+        if (p.colorSource != 0) row { SliderRow("Intensity", p.tint, hint = "0 colours only the coloured keys, 100 the whole keyboard") { p.tint = it } }
+    }
+    Group(null) { row { LinkRow(Icons.Rounded.RestartAlt, "Reset the look", "Theme, keys, space bar and icons back to the start") { p.resetLook() } } }
+}
+
+@Composable
+private fun KeysPage(p: Prefs) {
+    Group("Shape") {
+        row { ChoiceRow(null, SHAPES, p.shape) { p.shape = it } }
+        if (p.shape in listOf("rounded", "squircle", "leaf", "cut")) row { SliderRow("Roundness", p.roundness) { p.roundness = it } }
+        row { SliderRow("Space between keys", p.gap) { p.gap = it } }
+        row { SliderRow("Height", p.height, 75..140) { p.height = it } }
+        row { SliderRow("Space under the keyboard", p.bottomSpace, 0..60, unit = " dp") { p.bottomSpace = it } }
+    }
+    Group("Glass") {
+        row { SliderRow("Glass level", p.glass, hint = "How much of the background shows through") { p.glass = it } }
+        row { SliderRow("Frost level", p.frost, hint = "How blurred and milky the glass is") { p.frost = it } }
+        row { SliderRow("Shine", p.shine, hint = "Light along the edges") { p.shine = it } }
+        row { SliderRow("Shadow", p.shadow) { p.shadow = it } }
+    }
+    Group("Border") {
+        row { SliderRow("Thickness", p.border) { p.border = it } }
+        if (p.border > 0) {
+            row { SliderRow("Strength", p.borderAlpha) { p.borderAlpha = it } }
+            row { ColourRow("Border colour", p.borderColor, true) { p.borderColor = it } }
+        }
+    }
+    Group("Colours") {
+        row { ChoiceRow("Shift, delete, enter", listOf(0 to "Filled", 1 to "Tinted glass", 2 to "Like the others"), p.special) { p.special = it } }
+        row { ColourRow("Key colour", p.keyColor, true) { p.keyColor = it } }
+        row { ColourRow("Letter colour", p.textColor, true) { p.textColor = it } }
+    }
+    Group("Letters") {
+        row { ChoiceRow("Font", listOf("sans-serif-medium" to "Medium", "sans-serif" to "Regular", "sans-serif-light" to "Light", "sans-serif-black" to "Heavy", "sans-serif-condensed" to "Narrow", "serif" to "Serif", "monospace" to "Mono", "casual" to "Casual"), p.font) { p.font = it } }
+        row { SliderRow("Size", p.fontSize, 70..135) { p.fontSize = it } }
+    }
+}
+
+@Composable
+private fun SpacePage(p: Prefs) {
+    val logo = picturePicker(512, true, { p.logoFile }) { p.logo = "picture"; p.touch() }
+    val back = picturePicker(1200, false, { p.spaceFile }) { p.spaceFill = 3; p.touch() }
+    Group("Logo") {
+        row { ChoiceRow(null, listOf("none" to "None") + PackIcons.logos + listOf("language" to "Language", "text" to "My text", "picture" to "My picture"), p.logo) { if (it == "picture" && !p.logoFile.exists()) logo() else p.logo = it } }
+        if (p.logo == "text") row {
+            var t by remember { mutableStateOf(p.logoText) }
+            OutlinedTextField(t, { t = it.take(24); p.logoText = t }, Modifier.fillMaxWidth().padding(14.dp), label = { Text("Text on the space bar") }, singleLine = true)
+        }
+        if (p.logo == "picture") row { LinkRow(Icons.Rounded.Image, "Choose another picture") { logo() } }
+        if (p.logo != "none" && p.logo != "language") row { SwitchRow(null, "Glass badge", "A small glass plate behind the logo", p.badge) { p.badge = it } }
+        if (p.logo != "none" && p.logo != "picture") row { ColourRow("Logo colour", p.logoColor, true) { p.logoColor = it } }
+    }
+    Group("Background") {
+        row { ChoiceRow(null, listOf(0 to "Like the keys", 1 to "Theme colour", 2 to "My own colour", 3 to "My picture"), p.spaceFill) { if (it == 3 && !p.spaceFile.exists()) back() else p.spaceFill = it } }
+        if (p.spaceFill == 2) row { ColourRow("Space bar colour", p.spaceColor, false) { p.spaceColor = it } }
+        if (p.spaceFill == 3) row { LinkRow(Icons.Rounded.Image, "Choose another picture") { back() } }
+    }
+}
+
+@Composable
+private fun IconsPage(p: Prefs) {
+    Group("Icon packs") {
+        for ((id, name) in PackIcons.packs) row {
+            Column(Modifier.fillMaxWidth().clickable { p.icons = id }.padding(horizontal = 18.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, fontWeight = if (p.icons == id) FontWeight.SemiBold else null)
+                    if (p.icons == id) Icon(Icons.Rounded.CheckCircle, "Chosen", tint = MaterialTheme.colorScheme.primary) else Spacer(Modifier.size(24.dp))
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { for (n in listOf("shift", "del", "enter", "smile", "clip", "sticker", "gear", "palette", "mic")) PackIconImage(id, n) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LanguagesPage(p: Prefs) {
+    fun toggle(id: String) {
+        val l = p.languageList
+        if (id in l && l.size == 1) return
+        val n = if (id in l) l - id else l + id
+        p.languages = n.joinToString(",")
+        if (p.language !in n) p.language = n[0]
+    }
+    Text("Switch with the button in the bar, or hold the space bar.", Modifier.padding(horizontal = 22.dp, vertical = 6.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+    Group("In use") { for (id in p.languageList) row { Languages[id].let { l -> SwitchRow(null, l.name, l.english.takeIf { it != l.name }, true) { toggle(id) } } } }
+    val rest = Languages.all.filter { it.id !in p.languageList }
+    if (rest.isNotEmpty()) Group("Add") { for (l in rest) row { SwitchRow(null, l.name, l.english.takeIf { it != l.name }, false) { toggle(l.id) } } }
+}
+
+@Composable
+private fun TypingPage(p: Prefs) {
+    val c = LocalContext.current
+    Group("Swipe") {
+        row { SwitchRow(Icons.Rounded.Gesture, "Swipe typing", "Draw a line through the letters of a word", p.swipe) { p.swipe = it } }
+        if (p.swipe) row { SwitchRow(null, "Show the line", null, p.trail) { p.trail = it } }
+    }
+    Group("Words") {
+        row { SwitchRow(Icons.Rounded.Lightbulb, "Suggestions", "Also needed for swipe typing", p.suggestions) { p.suggestions = it } }
+        row { SwitchRow(Icons.Rounded.Spellcheck, "Correct mistakes", "Space fixes the word; delete right after takes it back", p.autoCorrect) { p.autoCorrect = it } }
+        row { SwitchRow(Icons.Rounded.TextFields, "Capital letters", "At the start of sentences", p.autoCaps) { p.autoCaps = it } }
+        row { SwitchRow(Icons.Rounded.SpaceBar, "Double space for a full stop", null, p.doubleSpace) { p.doubleSpace = it } }
+    }
+    Group("Learning") {
+        row { SwitchRow(Icons.Rounded.School, "Learn my words", "Stays on this phone. Never in password fields or private tabs.", p.learn) { p.learn = it } }
+        row {
+            LinkRow(Icons.Rounded.DeleteSweep, "Forget all learned words", "Or hold one word in the bar to forget it") {
+                File(c.filesDir, "words").listFiles()?.forEach { UserWords(it).clear() }
+                Learned.cleared++
+                Toast.makeText(c, "Forgotten", Toast.LENGTH_SHORT).show()
+                p.touch()
+            }
+        }
+    }
+}
+
+/** Tells the running keyboard that the learned words were wiped. */
+object Learned { @Volatile var cleared = 0 }
+
+@Composable
+private fun LayoutPage(p: Prefs) {
+    Group("Layout") {
+        row { SwitchRow(null, "Number row", null, p.numberRow) { p.numberRow = it } }
+        row { SwitchRow(null, "Corner symbols", "Hold a key to type them, shown or not", p.hints) { p.hints = it } }
+        row { SwitchRow(null, "Letter bubble", "Shows the letter above your finger", p.popup) { p.popup = it } }
+        row { ChoiceRow("One hand", listOf(-1 to "Left", 0 to "Off", 1 to "Right"), p.oneHand) { p.oneHand = it } }
+        row { SliderRow("Hold time", p.holdMs, 180..700, "Before a held key shows its symbols", " ms") { p.holdMs = it } }
+    }
+}
+
+@Composable
+private fun FeelPage(p: Prefs) {
+    Group("When you type") {
+        row { SliderRow("Vibration", p.vibrate) { p.vibrate = it } }
+        row { SliderRow("Sound", p.sound) { p.sound = it } }
+    }
+}
+
+@Composable
+private fun ClipboardPage(p: Prefs) {
+    val c = LocalContext.current
+    Group("Clipboard") {
+        row { SwitchRow(Icons.Rounded.ContentPaste, "Keep what I copy", "Text only, on this phone. What password apps mark as secret is skipped.", p.clipboard) { p.clipboard = it } }
+        if (p.clipboard) row { ChoiceRow("Delete after", listOf(1 to "1 hour", 24 to "1 day", 168 to "1 week", 0 to "Never"), p.clipHours, "Pinned texts stay") { p.clipHours = it } }
+        row { LinkRow(Icons.Rounded.DeleteSweep, "Clear now", "Pinned texts stay") { com.glasskeyboard.app.data.ClipStore.get(c).clear(); Toast.makeText(c, "Cleared", Toast.LENGTH_SHORT).show() } }
+    }
+}
+
+@Composable
+private fun StickersPage(add: String?, added: () -> Unit) {
+    val c = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var n by remember { mutableIntStateOf(0) }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(30)) { uris ->
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) { StickerStore.add(c, uris) }
+            if (uris.isNotEmpty()) Toast.makeText(c, if (ok == uris.size) "$ok added" else "$ok of ${uris.size} added (12 MB is the limit)", Toast.LENGTH_SHORT).show()
+            n++
+        }
+        added()
+    }
+    val gif = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.SingleMimeType("image/gif"))
+    val any = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+    LaunchedEffect(add) { if (add != null) pick.launch(if (add == "add_gif") gif else any) }
+    val counts = remember(n) { StickerStore.list(c, false).size to StickerStore.list(c, true).size }
+    Text("Your own pictures and GIFs, sent from the keyboard with one tap. Hold one in the keyboard to delete it.", Modifier.padding(horizontal = 22.dp, vertical = 6.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+    Group(null) {
+        row { LinkRow(Icons.Rounded.EmojiEmotions, "Add stickers", null, "${counts.first}") { pick.launch(any) } }
+        row { LinkRow(Icons.Rounded.Gif, "Add GIFs", null, "${counts.second}") { pick.launch(gif) } }
+    }
+}
+
+@Composable
+private fun UpdatesPage(p: Prefs, u: Updater) {
+    val c = LocalContext.current
+    val s by u.state.collectAsState()
+    val wifi by u.autoWifi.collectAsState()
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    val r = when (val x = s) { is UpdateState.Available -> x.release; is UpdateState.Downloading -> x.release; is UpdateState.Downloaded -> x.release; is UpdateState.Installing -> x.release; is UpdateState.Error -> x.release; else -> null }
+    Group("Glass Keyboard ${BuildConfig.VERSION_NAME}") {
+        row {
+            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    when (val x = s) {
+                        UpdateState.Idle -> "Look for a new version on GitHub."
+                        UpdateState.Checking -> "Looking..."
+                        UpdateState.UpToDate -> "You have the newest version."
+                        is UpdateState.Available -> "Version ${x.release.version} is out."
+                        is UpdateState.Downloading -> "Downloading ${x.release.version}: ${(x.progress * 100).toInt()}%"
+                        is UpdateState.Downloaded -> x.note ?: "Version ${x.release.version} is ready to install."
+                        is UpdateState.Installing -> "Installing ${x.release.version}..."
+                        is UpdateState.Error -> x.message
+                    },
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                (s as? UpdateState.Downloading)?.let { LinearProgressIndicator({ it.progress }, Modifier.fillMaxWidth()) }
+                if (r != null && r.notes.isNotBlank()) Text(r.notes.trim().replace("**", ""), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                when (val x = s) {
+                    is UpdateState.Available -> Button({ u.download(x.release) }) { Text("Download") }
+                    is UpdateState.Downloading -> TextButton({ u.cancel() }) { Text("Cancel") }
+                    is UpdateState.Downloaded -> Button({ u.install(x.release) }) { Text("Install") }
+                    UpdateState.Checking, is UpdateState.Installing -> Unit
+                    else -> Button({ u.check() }) { Text("Check now") }
+                }
+            }
+        }
+        row {
+            SwitchRow(null, "Check by itself", "A few times a day, with a notification", p.autoUpdate) {
+                p.autoUpdate = it
+                UpdateJob.schedule(c)
+                if (it && Build.VERSION.SDK_INT >= 33 && !UpdateJob.canNotify(c)) ask.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+        row { SwitchRow(null, "Download on Wi-Fi", "You still tap Install", wifi) { u.setAutoWifi(it) } }
+    }
+}
+
+@Composable
+private fun AboutPage() {
+    val c = LocalContext.current
+    fun web(u: String) = runCatching { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u))) }
+    Group("Privacy") {
+        row {
+            Text(
+                "What you type, copy and teach the keyboard stays in this app's private folder on this phone. The internet is used for one thing: asking GitHub if there is a new version. There are no ads and no tracking.",
+                Modifier.padding(18.dp), style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+    }
+    Group("Made with") {
+        row {
+            Text(
+                "Words: Android Open Source Project dictionaries (Apache 2.0), FrequencyWords by Hermit Dave (CC BY-SA 4.0), Tatoeba sentences (CC BY 2.0).\n\n" +
+                    "Icons: Material Symbols by Google (Apache 2.0), Phosphor (MIT).\n\nEmoji names: Unicode CLDR.",
+                Modifier.padding(18.dp), style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+        row { LinkRow(Icons.Rounded.Code, "Project page") { web("https://github.com/${Updater.REPO}") } }
+    }
+}

@@ -1,0 +1,20 @@
+# Build output
+build/
+.gradle/
+.kotlin/
+local.properties
+*.iml
+.idea/
+captures/
+*.apk
+*.aab
+
+# Signing keys never go in git
+keystore/
+*.jks
+*.p12
+*.keystore
+key.properties
+
+# Local notes for Claude sessions
+*.local.md

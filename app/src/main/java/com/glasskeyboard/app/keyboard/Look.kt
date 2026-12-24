@@ -1,0 +1,330 @@
+package com.glasskeyboard.app.keyboard
+
+import android.app.WallpaperManager
+import android.content.Context
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.BitmapShader
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RadialGradient
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.Typeface
+import android.os.Build
+import androidx.core.graphics.ColorUtils
+import com.glasskeyboard.app.data.Prefs
+import java.io.File
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.min
+import kotlin.math.pow
+import kotlin.math.sign
+import kotlin.math.sin
+
+/** A soft spot of colour behind the keys. Places are parts of the keyboard's width. */
+class Glow(val color: Int, val x: Float, val y: Float, val r: Float)
+class Pal(val top: Int, val bottom: Int, val accent: Int, val glows: List<Glow>)
+class Preset(val id: String, val name: String, val light: Pal, val dark: Pal)
+
+object Presets {
+    private fun c(v: Long) = v.toInt()
+    private fun of(id: String, name: String, lt: Long, lb: Long, la: Long, dt: Long, db: Long, da: Long, vararg g: Long) = Preset(
+        id, name,
+        Pal(c(lt), c(lb), c(la), listOf(Glow(c(g[0]), .28f, .12f, .34f), Glow(c(g[1]), .52f, .10f, .30f), Glow(c(g[2]), .92f, .12f, .30f), Glow(c(g[3]), .12f, .62f, .34f), Glow(c(g[1]), .74f, .66f, .36f))),
+        Pal(c(dt), c(db), c(da), listOf(Glow(c(g[4]), .3f, .1f, .4f), Glow(c(g[5]), .85f, .2f, .4f), Glow(c(g[4]), .7f, .65f, .4f))),
+    )
+    val all = listOf(
+        of("glass", "Glass", 0xFFD2D8DF, 0xFFC9D3D5, 0xFFD23355, 0xFF171716, 0xFF121211, 0xFFC82145, 0xCCB5CBDD, 0xE6A4DCCB, 0xB3E3B9C4, 0x80B9D6D4, 0x40353A52, 0x33304038),
+        of("ocean", "Ocean", 0xFFCFE0EE, 0xFFC2DAE6, 0xFF1467C8, 0xFF0D1822, 0xFF0A141C, 0xFF2D7FDB, 0xCC9CC9F0, 0xCC9FE3E6, 0xB3B4C4F5, 0x99A8DDE8, 0x80104B78, 0x800E5C66),
+        of("aurora", "Aurora", 0xFFD9E3E4, 0xFFCFE0DC, 0xFF0F766E, 0xFF0F1716, 0xFF0C1312, 0xFF12897F, 0xCCA9E6C8, 0xCCC5B8F2, 0xB39FE8DD, 0x99CDEBB4, 0x80145C48, 0x804A3482),
+        of("sunset", "Sunset", 0xFFF0DDD6, 0xFFEBD3CE, 0xFFD9480F, 0xFF1D1312, 0xFF170F10, 0xFFDD5520, 0xCCFFC59A, 0xCCFFB3B3, 0xB3F3B0DB, 0x99FFDCA0, 0x807A3216, 0x80702048),
+        of("lavender", "Lavender", 0xFFE0DBEE, 0xFFD8D3E9, 0xFF6D3FD0, 0xFF15121E, 0xFF110E19, 0xFF7C4DE0, 0xCCC6B5F5, 0xCCB9C6F8, 0xB3EDB9E6, 0x99CDBDF0, 0x80402C82, 0x80612B6E),
+        of("rose", "Rose", 0xFFF1DBE2, 0xFFEBD2DB, 0xFFC2185B, 0xFF1C1216, 0xFF170E12, 0xFFC92566, 0xCCFFB6CB, 0xCCF6C3DE, 0xB3FFCDBE, 0x99F2B8CF, 0x80762144, 0x80572A66),
+        of("forest", "Forest", 0xFFD9E3D3, 0xFFCDDBC8, 0xFF2E7D32, 0xFF111711, 0xFF0D130D, 0xFF358A3A, 0xCCB4DBA2, 0xCCD6E6A0, 0xB3A4D8C1, 0x99C0DDAC, 0x80224F25, 0x80495018),
+        of("sand", "Sand", 0xFFEBE2D3, 0xFFE3D8C6, 0xFF9A5B1E, 0xFF191510, 0xFF14110D, 0xFFA96A2C, 0xCCF2D6A8, 0xCCF6E5BD, 0xB3EBC4AC, 0x99E8D3AE, 0x80574018, 0x80573020),
+        of("graphite", "Graphite", 0xFFD9DBDE, 0xFFD0D2D6, 0xFF50565F, 0xFF161719, 0xFF111214, 0xFF5D646E, 0x66FFFFFF, 0x66F2F4F7, 0x66FFFFFF, 0x66E6E8EC, 0x40383B40, 0x40303338),
+    )
+    operator fun get(id: String) = all.firstOrNull { it.id == id } ?: all[0]
+}
+
+val SHAPES = listOf("rounded" to "Rounded", "squircle" to "Squircle", "pill" to "Pill", "circle" to "Bubble", "leaf" to "Leaf", "cut" to "Cut corners", "square" to "Square")
+
+/** All colours and sizes for one drawing of the keyboard, worked out from the settings. */
+class Look(val context: Context, val p: Prefs, val dark: Boolean) {
+    val density = context.resources.displayMetrics.density
+    /** The keyboard this look is on: panels line their glass up with it. */
+    var anchor: android.view.View? = null
+    private val preset = Presets[p.preset]
+    private val pal = if (dark) preset.dark else preset.light
+    val black = dark && p.pitchBlack
+
+    private val source = when (p.colorSource) { 1 -> wallpaperColor(context, dark) ?: pal.accent; 2 -> p.accent; else -> 0 }
+    val accent: Int = if (source == 0) pal.accent else readable(source)
+    val onAccent = if (ColorUtils.calculateContrast(Color.WHITE, accent) >= 2.7) Color.WHITE else 0xFF16181A.toInt()
+    private val t = if (source == 0) 0f else p.tint / 100f
+    /** Colour the whole keyboard leans to when a wallpaper or own colour is picked. */
+    private fun tint(c: Int, most: Float): Int {
+        if (t == 0f) return c
+        val hsl = FloatArray(3)
+        ColorUtils.colorToHSL(source, hsl)
+        val own = FloatArray(3)
+        ColorUtils.colorToHSL(ColorUtils.setAlphaComponent(c, 255), own)
+        val full = ColorUtils.HSLToColor(floatArrayOf(hsl[0], min(hsl[1], if (dark) .55f else .75f), if (dark) own[2] + .05f else own[2] - .04f))
+        return ColorUtils.setAlphaComponent(ColorUtils.blendARGB(ColorUtils.setAlphaComponent(c, 255), full, t * most), Color.alpha(c))
+    }
+    val top = if (black) Color.BLACK else tint(pal.top, 1f)
+    val bottom = if (black) Color.BLACK else tint(pal.bottom, 1f)
+    private val glows = if (black) emptyList() else pal.glows.map { Glow(tint(it.color, .92f), it.x, it.y, it.r) }
+
+    private val clear = p.glass / 100f
+    private val milk = p.frost / 100f
+    private val keyBase = if (p.keyColor != 0) p.keyColor else if (dark) tint(if (black) 0xFF303030.toInt() else 0xFF3C3C3A.toInt(), .7f) else tint(0xFFFBFFFF.toInt(), .35f)
+    /** Glass level: how much of the background shows through. */
+    val keyFill: Int = ColorUtils.setAlphaComponent(keyBase, (255 * (if (dark) 1f - clear * .92f else 1f - clear * .95f)).toInt())
+    private val haze = ColorUtils.setAlphaComponent(Color.WHITE, (255 * milk * (if (dark) .055f else .16f)).toInt())
+    val text = if (p.textColor != 0) p.textColor else if (dark) 0xFFE9E9E8.toInt() else 0xFF1D2629.toInt()
+    val text2 = ColorUtils.setAlphaComponent(text, if (dark) 170 else 190)
+    val card = if (dark) 0x1FFFFFFF else 0x8CFFFFFF.toInt()
+    /** For bubbles and pop-ups, which must cover what is behind them. */
+    val float: Int = ColorUtils.compositeColors(ColorUtils.setAlphaComponent(keyBase, if (dark) 235 else 245), top)
+
+    val font: Typeface = Typeface.create(p.font, Typeface.NORMAL)
+    val spec = p.special
+    val shine = p.shine / 100f
+    private val borderW = p.border / 100f * 4f * density
+    private val shadow = p.shadow / 100f
+
+    fun accentFill() = when (spec) { 0 -> accent; 1 -> ColorUtils.setAlphaComponent(accent, if (dark) 90 else 70); else -> keyFill }
+    fun accentText() = when (spec) { 0 -> onAccent; else -> ColorUtils.blendARGB(readable(accent), if (dark) Color.WHITE else Color.BLACK, if (dark) .5f else .2f) }
+
+    val accentOnGlass get() = readable(accent)
+
+    /** The accent, moved until it can be read on this background. */
+    private fun readable(c: Int): Int {
+        val h = FloatArray(3)
+        ColorUtils.colorToHSL(c, h)
+        repeat(20) {
+            val now = ColorUtils.HSLToColor(h)
+            if (ColorUtils.calculateContrast(now, if (dark) 0xFF262626.toInt() else 0xFFE4EAEE.toInt()) >= if (dark) 2.4 else 2.6) return now
+            h[2] = (h[2] + if (dark) .03f else -.03f).coerceIn(0f, 1f)
+        }
+        return ColorUtils.HSLToColor(h)
+    }
+
+    // ---- Background -------------------------------------------------------------------------------------------
+
+    private var w = 0
+    private var h = 0
+    private var sharp: Bitmap? = null
+    private var frosted: Bitmap? = null
+    private var frostShader: BitmapShader? = null
+
+    private fun prepare(width: Int, height: Int) {
+        if (width == w && height == h && sharp != null) return
+        w = width; h = height
+        val photo = if (p.photo && !black) decode(p.photoFile, width) else null
+        // Soft colours need few pixels; a photo is drawn sharp
+        val s = if (photo != null && p.photoBlur == 0) 1f else 4f
+        val b = Bitmap.createBitmap((width / s).toInt().coerceAtLeast(1), (height / s).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+        val c = Canvas(b)
+        c.scale(1 / s, 1 / s)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        if (photo != null) {
+            cover(c, photo, RectF(0f, 0f, width.toFloat(), height.toFloat()), paint)
+            c.drawColor(ColorUtils.setAlphaComponent(if (dark) Color.BLACK else Color.WHITE, (255 * p.photoDim / 100f).toInt()))
+            if (p.photoBlur > 0) blur(b, (p.photoBlur / 100f * 24 * density / s).toInt())
+        } else {
+            paint.shader = LinearGradient(0f, 0f, 0f, height.toFloat(), top, bottom, Shader.TileMode.CLAMP)
+            paint.isDither = true
+            c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+            for (g in glows) {
+                val col = ColorUtils.setAlphaComponent(g.color, (Color.alpha(g.color) * p.glow / 100f).toInt().coerceIn(0, 255))
+                paint.shader = RadialGradient(g.x * width, g.y * width, g.r * width, col, ColorUtils.setAlphaComponent(col, 0), Shader.TileMode.CLAMP)
+                c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+            }
+        }
+        sharp = b
+        // What the keys show: the same picture, blurred by the frost level
+        val f = Bitmap.createBitmap((width / 4).coerceAtLeast(1), (height / 4).coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+        Canvas(f).drawBitmap(b, null, RectF(0f, 0f, f.width.toFloat(), f.height.toFloat()), Paint(Paint.FILTER_BITMAP_FLAG))
+        blur(f, (milk * 20 * density / 4).toInt())
+        frosted = f
+        frostShader = if (p.frost == 0) BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).also { it.setLocalMatrix(Matrix().apply { setScale(s, s) }) }
+        else BitmapShader(f, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).also { it.setLocalMatrix(Matrix().apply { setScale(width / f.width.toFloat(), height / f.height.toFloat()) }) }
+    }
+
+    fun drawBackground(c: Canvas, width: Int, height: Int) {
+        prepare(width, height)
+        c.drawBitmap(sharp!!, null, RectF(0f, 0f, width.toFloat(), height.toFloat()), Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG))
+    }
+
+    // ---- Glass ------------------------------------------------------------------------------------------------
+
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+
+    /** One piece of glass. [color] null = the normal key fill. */
+    fun glass(c: Canvas, path: Path, r: RectF, color: Int? = null, pressed: Boolean = false, flat: Boolean = false) {
+        val solid = color != null && Color.alpha(color) > 250
+        if (shadow > 0 && !flat) {
+            // Three faint, growing outlines: a soft shadow that also works in software drawing
+            line.shader = null
+            c.save(); c.translate(0f, 1.6f * density)
+            for (i in 1..3) {
+                line.strokeWidth = i * 1.7f * density
+                line.color = ColorUtils.setAlphaComponent(if (dark) Color.BLACK else 0xFF6E7B86.toInt(), (shadow * (if (dark) 70 else 34)).toInt())
+                c.drawPath(path, line)
+            }
+            c.restore()
+        }
+        if (!solid) {
+            fill.color = Color.BLACK; fill.alpha = 255
+            fill.shader = frostShader
+            c.drawPath(path, fill)
+            fill.shader = null
+            fill.color = haze
+            c.drawPath(path, fill)
+        }
+        fill.shader = null
+        fill.color = color ?: keyFill
+        c.drawPath(path, fill)
+        if (pressed) { fill.color = if (dark) 0x33FFFFFF else 0x22000000; c.drawPath(path, fill) }
+        if (shine > 0) {
+            // Light caught on the inside of the edge
+            c.save(); c.clipPath(path)
+            line.strokeWidth = 5f * density
+            val a = shine * (if (dark) .10f else .55f) * (if (solid) .35f else 1f)
+            line.shader = LinearGradient(0f, r.top, 0f, r.bottom, intArrayOf(white(a), white(a * .15f), white(a * (if (dark) .5f else .7f))), floatArrayOf(0f, .5f, 1f), Shader.TileMode.CLAMP)
+            c.drawPath(path, line)
+            c.restore()
+        }
+        if (borderW > 0) {
+            line.strokeWidth = borderW
+            val o = p.borderAlpha / 100f
+            if (p.borderColor != 0) { line.shader = null; line.color = ColorUtils.setAlphaComponent(p.borderColor, (255 * o).toInt()) }
+            else {
+                line.color = Color.BLACK
+                val k = (if (solid) .4f else 1f) * o
+                line.shader = if (dark) LinearGradient(0f, r.top, 0f, r.bottom, intArrayOf(white(.27f * k), white(.10f * k), white(.21f * k)), floatArrayOf(0f, .45f, 1f), Shader.TileMode.CLAMP)
+                else LinearGradient(0f, r.top, 0f, r.bottom, white(.95f * k), white(.7f * k), Shader.TileMode.CLAMP)
+            }
+            c.drawPath(path, line)
+            line.shader = null
+        }
+    }
+
+    private fun white(a: Float) = ColorUtils.setAlphaComponent(Color.WHITE, (255 * a).toInt().coerceIn(0, 255))
+
+    /** The outline of a key. [round] keys (?123, enter, space) stay fully round in the rounded shapes. */
+    fun shape(r: RectF, round: Boolean = false, letter: Boolean = false): Path {
+        val path = Path()
+        val most = min(r.width(), r.height()) / 2
+        val rad = most * p.roundness / 100f
+        when (p.shape) {
+            "square" -> path.addRoundRect(r, 2 * density, 2 * density, Path.Direction.CW)
+            "pill" -> path.addRoundRect(r, most, most, Path.Direction.CW)
+            "circle" -> if (letter) path.addCircle(r.centerX(), r.centerY(), min(min(r.width() * .56f, r.height() / 2), r.width() / 2 + 2 * density), Path.Direction.CW)
+            else path.addRoundRect(r, most, most, Path.Direction.CW)
+            "leaf" -> { val s = most * .22f; val b = maxOf(rad * 1.35f, s).coerceAtMost(most); path.addRoundRect(r, floatArrayOf(b, b, s, s, b, b, s, s), Path.Direction.CW) }
+            "cut" -> {
+                val k = rad * .75f
+                path.moveTo(r.left + k, r.top); path.lineTo(r.right - k, r.top); path.lineTo(r.right, r.top + k); path.lineTo(r.right, r.bottom - k)
+                path.lineTo(r.right - k, r.bottom); path.lineTo(r.left + k, r.bottom); path.lineTo(r.left, r.bottom - k); path.lineTo(r.left, r.top + k); path.close()
+            }
+            "squircle" -> {
+                val n = 2f + (100 - p.roundness) / 14f
+                val wide = r.width() - 2 * most
+                for (i in 0..72) {
+                    val a = i / 72f * 2 * Math.PI
+                    val cs = cos(a).toFloat(); val sn = sin(a).toFloat()
+                    val x = sign(cs) * abs(cs).pow(2 / n) * most + sign(cs) * maxOf(0f, wide / 2)
+                    val y = sign(sn) * abs(sn).pow(2 / n) * r.height() / 2
+                    if (i == 0) path.moveTo(r.centerX() + x, r.centerY() + y) else path.lineTo(r.centerX() + x, r.centerY() + y)
+                }
+                path.close()
+            }
+            else -> (if (round && p.roundness > 15) most else rad).let { path.addRoundRect(r, it, it, Path.Direction.CW) }
+        }
+        return path
+    }
+
+    fun pill(r: RectF, radius: Float = r.height() / 2) = Path().apply { addRoundRect(r, radius, radius, Path.Direction.CW) }
+
+    /** Another part of the same glass, drawn at an offset inside the keyboard (panels). */
+    fun panelGlass(c: Canvas, r: RectF, radius: Float, dx: Float, dy: Float, color: Int? = null) {
+        frostShader?.let { s ->
+            val m = Matrix(); s.getLocalMatrix(m)
+            val old = Matrix(m)
+            m.postTranslate(-dx, -dy); s.setLocalMatrix(m)
+            glass(c, pill(r, radius), r, color, flat = true)
+            s.setLocalMatrix(old)
+        } ?: glass(c, pill(r, radius), r, color ?: float, flat = true)
+    }
+
+    val logoPicture: Bitmap? by lazy { if (p.logo == "picture") decode(p.logoFile, 256) else null }
+    val spacePicture: Bitmap? by lazy { if (p.spaceFill == 3) decode(p.spaceFile, 900) else null }
+
+    companion object {
+        fun isDark(context: Context, p: Prefs) = when (p.mode) {
+            1 -> false; 2 -> true
+            else -> context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        }
+
+        fun of(context: Context, p: Prefs = Prefs.get(context)) = Look(context, p, isDark(context, p))
+
+        /** The phone's Monet colour (Android 12+), or the wallpaper's main colour before that. */
+        fun wallpaperColor(context: Context, dark: Boolean): Int? = runCatching {
+            if (Build.VERSION.SDK_INT >= 31) context.getColor(if (dark) android.R.color.system_accent1_400 else android.R.color.system_accent1_600)
+            else if (Build.VERSION.SDK_INT >= 27) WallpaperManager.getInstance(context).getWallpaperColors(WallpaperManager.FLAG_SYSTEM)?.primaryColor?.toArgb()
+            else null
+        }.getOrNull()
+
+        fun decode(f: File, wide: Int): Bitmap? = runCatching {
+            val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(f.path, o)
+            var s = 1
+            while (o.outWidth / (s * 2) >= wide) s *= 2
+            BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inSampleSize = s })
+        }.getOrNull()
+
+        /** Fills [r] with the picture, cutting off what does not fit. */
+        fun cover(c: Canvas, b: Bitmap, r: RectF, paint: Paint) {
+            val s = maxOf(r.width() / b.width, r.height() / b.height)
+            val w = b.width * s; val h = b.height * s
+            c.save(); c.clipRect(r)
+            c.drawBitmap(b, null, RectF(r.centerX() - w / 2, r.centerY() - h / 2, r.centerX() + w / 2, r.centerY() + h / 2), paint)
+            c.restore()
+        }
+
+        /** Three box blurs, which together look like a smooth blur. */
+        fun blur(b: Bitmap, radius: Int) {
+            if (radius < 1) return
+            val w = b.width; val h = b.height
+            val a = IntArray(w * h); val t = IntArray(w * h)
+            b.getPixels(a, 0, w, 0, 0, w, h)
+            repeat(3) { boxPass(a, t, w, h, radius); boxPass(t, a, h, w, radius) }
+            b.setPixels(a, 0, w, 0, 0, w, h)
+        }
+
+        /** Blurs along the rows and writes the result turned by a quarter. */
+        private fun boxPass(src: IntArray, dst: IntArray, w: Int, h: Int, rad: Int) {
+            val n = rad * 2 + 1
+            for (y in 0 until h) {
+                val o = y * w
+                var r = 0; var g = 0; var bl = 0
+                for (i in -rad..rad) { val p = src[o + i.coerceIn(0, w - 1)]; r += p shr 16 and 255; g += p shr 8 and 255; bl += p and 255 }
+                for (x in 0 until w) {
+                    dst[x * h + y] = (255 shl 24) or (r / n shl 16) or (g / n shl 8) or (bl / n)
+                    val i = src[o + (x + rad + 1).coerceAtMost(w - 1)]; val e = src[o + (x - rad).coerceAtLeast(0)]
+                    r += (i shr 16 and 255) - (e shr 16 and 255); g += (i shr 8 and 255) - (e shr 8 and 255); bl += (i and 255) - (e and 255)
+                }
+            }
+        }
+    }
+}
