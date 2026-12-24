@@ -5,6 +5,7 @@ An Android keyboard made of glass: clear keys with bright edges over soft colour
 **[Download the newest version](https://github.com/sauravultra98/GlassKeyboard/releases/latest)** (Android 8 or newer)
 
 <!-- pictures -->
+![Glass Keyboard in different themes, shapes and icon packs](docs/preview.png)
 
 ## What it does
 
