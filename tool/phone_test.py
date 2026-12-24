@@ -30,7 +30,9 @@ def look(**kv):
     print(sh(f"mkdir -p {d}; cp /data/local/tmp/glass.xml {d}/glass.xml; chown -R $(stat -c %u:%g /data/data/{PKG}) {d}; chmod 771 {d}; chmod 660 {d}/glass.xml; restorecon -R {d}").strip())
 
 
-def start(page=""):
+def start(page="", keyboard=True):
+    # Stopping the app makes Android fall back to its own keyboard, so choose ours again every time
+    if keyboard: sh(f"ime enable {IME}; ime set {IME}")
     sh(f"am start -W -n {PKG}/.ui.MainActivity --es page '{page}'"); time.sleep(2.5)
 
 
@@ -100,8 +102,7 @@ adb("wait-for-device"); adb("root"); time.sleep(3); adb("wait-for-device")
 sh("settings put secure show_ime_with_hard_keyboard 1"); sh("cmd uimode night no"); sh("settings put system screen_off_timeout 1800000")
 sh("settings put global sysui_demo_allowed 1; am broadcast -a com.android.systemui.demo -e command enter; am broadcast -a com.android.systemui.demo -e command clock -e hhmm 1010; am broadcast -a com.android.systemui.demo -e command notifications -e visible false; am broadcast -a com.android.systemui.demo -e command battery -e level 100 -e plugged false")
 print(adb("install", "-r", "-g", APK))
-start(); shot("setup")
-print(sh(f"ime enable {IME}"), sh(f"ime set {IME}"))
+start(keyboard=False); shot("setup")
 
 
 def ready(accent, page="", **kv):
@@ -122,7 +123,6 @@ x, y, _ = field(); b.tap("sym"); time.sleep(.6); shot("symbols"); b.tap("sym"); 
 b = ready(RED_DARK, mode=2); b.write("good morning "); shot("dark"); alive("dark")
 b = ready(RED_DARK, mode=2, pitch_black=True, icons="plump"); b.write("good night "); shot("black"); alive("black")
 b = ready(RED, mode=1, languages="en,hi,hinglish", language="hinglish"); b.write("kya haal hai "); expect("Hinglish", "Kya haal hai "); shot("hinglish")
-sh("am broadcast -a clipper.set >/dev/null 2>&1")
 b = ready(RED, mode=1); b.write("see you soon"); b.grid(); shot("grid")
 look(mode=1, color_source=1, tint=60); start(); x, y, _ = field(); sh(f"input tap {x} {y}"); time.sleep(3); shot("monet")
 look(mode=1, languages="en,hi", language="hi"); start(); x, y, _ = field(); sh(f"input tap {x} {y}"); time.sleep(3); shot("hindi"); alive("hindi")
