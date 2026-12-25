@@ -121,7 +121,7 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
     /** Black keys always keep a thin border, or they would vanish into the black. */
     private val borderW = maxOf(p.border / 100f * 4f * density, if (blackKeys && p.border >= 0) 1f * density else 0f)
     /** Border below 0: the light along the edge and the dark rim fade too, down to keys with no edge at all (-100). */
-    private val edge = if (p.border < 0) (1f + p.border / 100f).coerceIn(0f, 1f) else 1f
+    private val edgeLight = if (p.border < 0) (1f + p.border / 100f).coerceIn(0f, 1f) else 1f
     private val shadow = p.shadow / 100f
     private val depth = p.depth / 100f
 
@@ -239,7 +239,7 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
             // A dark rim along the bottom edge, like the side of a thick key
             line.shader = null
             line.strokeWidth = 2.5f * density
-            line.color = shade(raised * (if (dark) .45f else .16f) * edge)
+            line.color = shade(raised * (if (dark) .45f else .16f) * edgeLight)
             c.save(); c.clipRect(r.left, r.centerY(), r.right, r.bottom + 2 * density)
             c.drawPath(path, line)
             c.restore()
@@ -249,7 +249,7 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
             // Light caught on the inside of the edge
             c.save(); c.clipPath(path)
             line.strokeWidth = 5f * density
-            val a = shine * (if (dark) .10f else .55f) * (if (solid) .35f else 1f) * edge
+            val a = shine * (if (dark) .10f else .55f) * (if (solid) .35f else 1f) * edgeLight
             line.shader = LinearGradient(0f, r.top, 0f, r.bottom, intArrayOf(white(a), white(a * .15f), white(a * (if (dark) .5f else .7f))), floatArrayOf(0f, .5f, 1f), Shader.TileMode.CLAMP)
             c.drawPath(path, line)
             c.restore()
