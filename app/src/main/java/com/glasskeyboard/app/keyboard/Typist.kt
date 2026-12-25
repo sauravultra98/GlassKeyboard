@@ -181,7 +181,7 @@ class Typist(
         val s = suggester ?: return
         if (!learning || word.none { it.isLetter() }) return
         val p = prev
-        background.execute { s.user.learn(p, word, s.dict.strengthOf(word) > 1, times) }
+        background.execute { s.user.learn(p, word, s.inDictionary(word), times) }
     }
 
     /** One of the words in the bar was tapped. */

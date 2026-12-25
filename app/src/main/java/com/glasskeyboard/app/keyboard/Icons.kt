@@ -2,9 +2,11 @@ package com.glasskeyboard.app.keyboard
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RectF
 import androidx.core.graphics.PathParser
 
 /** The icon packs in assets/icons.txt (made by tool/make_icons.py). */
@@ -27,14 +29,29 @@ object Icons {
             val row = all["$pack/$name"] ?: all["glass/$name"] ?: return@getOrPut null
             val (box, paths) = row.split('\t')
             val b = box.split(' ').map { it.toFloat() }
-            Icon(b[0], b[1], b[2], paths.split('|').map { it.substringBefore(':').toFloat() to PathParser.createPathFromPathData(it.substringAfter(':')).apply { if (row.startsWith("0 0 24\t")) fillType = Path.FillType.EVEN_ODD } })
+            val layers = paths.split('|').map { it.substringBefore(':').toFloat() to PathParser.createPathFromPathData(it.substringAfter(':')).apply { if (row.startsWith("0 0 24\t")) fillType = Path.FillType.EVEN_ODD } }
+            Icon(b[0], b[1], b[2], if (layers.any { it.first < 0 }) details(layers) else layers)
         }
+    }
+
+    /** Plumpy: pieces marked -1 that sit inside the body stay -1 (drawn white); the others are part of the body.
+     *  With no detail inside, the whole icon is drawn solid. */
+    private fun details(layers: List<Pair<Float, Path>>): List<Pair<Float, Path>> {
+        val body = RectF().also { layers[0].second.computeBounds(it, true) }
+        val slack = body.width() * .02f
+        body.inset(-slack, -slack)
+        val marked = layers.mapIndexed { i, (o, p) ->
+            if (i == 0 || o >= 0) o to p
+            else { val r = RectF(); p.computeBounds(r, true); (if (body.contains(r)) -1f else layers[0].first) to p }
+        }
+        return if (marked.none { it.first < 0 }) marked.map { 1f to it.second } else marked
     }
 
     /** Draws [name] centred on [cx],[cy]. */
     @Synchronized fun draw(c: Canvas, context: Context, pack: String, name: String, cx: Float, cy: Float, size: Float, paint: Paint) {
         val icon = get(context, pack, name) ?: return
         val a = paint.alpha
+        val color = paint.color
         val s = size / icon.size
         matrix.setScale(s, s)
         matrix.preTranslate(-icon.x, -icon.y)
@@ -42,9 +59,11 @@ object Icons {
         for ((o, p) in icon.layers) {
             p.transform(matrix, out)
             out.fillType = p.fillType
-            paint.alpha = (a * o).toInt()
+            // Details (-1) are white in light and dark alike
+            if (o < 0) { paint.color = Color.WHITE; paint.alpha = a } else { paint.color = color; paint.alpha = (a * o).toInt() }
             c.drawPath(out, paint)
         }
+        paint.color = color
         paint.alpha = a
     }
 }

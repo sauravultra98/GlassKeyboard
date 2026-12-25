@@ -126,8 +126,10 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
 
     private val landscape get() = resources.configuration.let { it.screenWidthDp > it.screenHeightDp && it.screenHeightDp < 500 }
 
-    private fun rowHeights(): FloatArray {
-        val k = p.height / 100f * if (landscape) .74f else 1f
+    private fun rowHeights(): FloatArray = rowHeightsAt(p.height)
+
+    private fun rowHeightsAt(height: Int): FloatArray {
+        val k = height / 100f * if (landscape) .74f else 1f
         val n = if (p.numberRow || page == "num") 44f else 0f
         return floatArrayOf(n * k, 47f * k, 47f * k, 47f * k, 50f * k)
     }
@@ -167,7 +169,7 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
             var x = left + (units - list.map { it.second }.sum()) * unit / 2
             for ((k, w) in list) {
                 k.r.set(x, y, x + unit * w - gx, y + height * u)
-                k.path = look.shape(k.r, k.act in ROUND, k.act == null && w <= 1.01f)
+                k.path = if (p.roundAccent && k.accent) look.pill(k.r) else look.shape(k.r, k.act in ROUND, k.act == null && w <= 1.01f)
                 x += unit * w
                 out.add(k)
             }
@@ -216,11 +218,11 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
         row(listOf(
             Key("", act = if (letters) "abc" else "sym", label = if (letters) LETTERS[lang.id] ?: "ABC" else "?123", accent = true) to 1.5f,
             Key(lang.comma, accent = true, more = listOf(lang.question, ";", ":", "'", "\"")) to 1f,
-            Key("", act = "emoji", icon = "smile") to 1f,
-            Key(" ", act = "space") to 4f,
+            if (p.emojiKey) Key("", act = "emoji", icon = "smile") to 1f else null,
+            Key(" ", act = "space") to if (p.emojiKey) 4f else 5f,
             Key(lang.period, accent = true, more = listOf(lang.question, "!", if (lang.period == ".") ":" else ".", "…", "@", "/")) to 1f,
             if (panel) del(1.5f) else Key("", act = "enter", icon = enterIcon, accent = true) to 1.5f,
-        ), 10f, h[4])
+        ).filterNotNull(), 10f, h[4])
         keys = out
         if (abc && !panel) mapKeys((right - left + gx) / units)
 
@@ -278,14 +280,16 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
             // The word that space will write sits in the middle
             words.take(3).forEachIndexed { i, s -> l.add(Item(at(r.left + h + w * MIDDLE[i], w), "word", text = s, word = i)) }
         } else {
-            val tools = arrayListOf("clip", "sticker", "gif", "gear", "palette")
-            if (languageCount > 1) tools.add(3, "language")
+            // The buttons the user picked, at most five; the language button joins when there is room
+            val tools = ArrayList(p.tools.split(",").filter { it in Toolbar.icons }.distinct().take(Toolbar.MAX))
+            if (languageCount > 1 && "language" !in tools && tools.size < Toolbar.MAX) tools.add(minOf(3, tools.size), "language")
+            if (languageCount <= 1) tools.remove("language")
             l.add(Item(at(r.left, h), "grid", "grid"))
             l.add(Item(at(r.right - h, h), "mic", "mic"))
-            val w = (r.width() - h * 2) / tools.size
+            val w = (r.width() - h * 2) / tools.size.coerceAtLeast(1)
             tools.forEachIndexed { i, s ->
                 val name = s == "language"
-                l.add(Item(at(r.left + h + w * i, w), s, if (name) null else s, if (name) lang.short else null))
+                l.add(Item(at(r.left + h + w * i, w), s, if (name) null else Toolbar.icons[s], if (name) lang.short else null))
             }
         }
         bar = l
@@ -320,7 +324,7 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
         val fs = p.fontSize / 100f * u
         val up = shift > 0 && page == "abc"
         when {
-            k.icon != null -> drawIcon(c, if (k.act == "shift" && shift == 2) "caps" else k.icon, r.centerX(), r.centerY(), 24 * u * (.5f + p.fontSize / 200f), color)
+            k.icon != null -> drawIcon(c, if (k.act == "shift" && shift == 2) "caps" else k.icon, r.centerX(), r.centerY(), 24 * u * (.5f + p.fontSize / 200f) * p.iconSize / 100f, color)
             k.label != null -> drawText(c, k.label, r.centerX(), r.centerY(), 17 * fs, color, r.width() * .8f)
             else -> {
                 val hint = k.hint?.takeIf { p.hints && !(up && lang.shifted != null) }
@@ -348,15 +352,16 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
                 ink.typeface = look.font; ink.textSize = 14.5f * u
                 val w = (ink.measureText(word) + 28 * u).coerceAtMost(r.width() - 12 * u)
                 val b = RectF(cx - w / 2, cy - 15 * u, cx + w / 2, cy + 15 * u)
-                look.glass(c, look.pill(b), b, badgeFill)
+                plate(c, b, badgeFill, quiet)
             }
-            drawText(c, word, cx, cy, 14.5f * u, if (p.logoColor != 0) p.logoColor else quiet, r.width() * .8f)
+            val filled = p.badge && p.logo == "text" && p.badgeStyle == 1
+            drawText(c, word, cx, cy, 14.5f * u, if (p.logoColor != 0) p.logoColor else if (filled) look.onAccent else quiet, r.width() * .8f)
         } else if (word == null && p.logo != "none") {
             val rad = min(20 * u, r.height() / 2 - 4 * u)
             if (p.badge) {
                 val b = RectF(cx - rad, cy - rad, cx + rad, cy + rad)
                 // The G sits on a white plate, like a button
-                look.glass(c, look.pill(b), b, if (p.logo == "google") (if (look.dark) 0xFF2B2B2B.toInt() else Color.WHITE) else badgeFill)
+                plate(c, b, badgeFill, quiet, if (p.logo == "google") (if (look.dark) 0xFF2B2B2B.toInt() else Color.WHITE) else look.accent)
             }
             val own = look.logoPicture
             if (p.logo == "google") drawG(c, cx, cy, rad * (if (p.badge) .62f else .9f))
@@ -368,12 +373,26 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
                 c.drawBitmap(own, null, RectF(cx - own.width * s / 2, cy - own.height * s / 2, cx + own.width * s / 2, cy + own.height * s / 2), Paint(Paint.FILTER_BITMAP_FLAG))
                 c.restore()
             } else {
-                val color = if (p.logoColor != 0) p.logoColor else if (ground != 0 || (photo != null && !p.badge)) onGround else look.accentOnGlass
+                val color = if (p.logoColor != 0) p.logoColor else if (p.badge && p.badgeStyle == 1) look.onAccent
+                    else if (ground != 0 || (photo != null && !p.badge)) onGround else look.accentOnGlass
                 drawIcon(c, if (p.logo == "picture") "star" else p.logo, cx, cy, rad * 1.2f, color)
             }
         }
         // With more than one language and no logo, show which one is on
         if (languageCount > 1 && p.logo == "none" && r.width() > 130 * u) drawText(c, lang.short, r.right - 21 * u, cy, 11 * u, quiet, 26 * u)
+    }
+
+    /** The round plate behind a logo: glass, filled with [solid], or only an outline in [line]. */
+    private fun plate(c: Canvas, b: RectF, glassFill: Int?, line: Int, solid: Int = look.accent) {
+        when (p.badgeStyle) {
+            1 -> look.glass(c, look.pill(b), b, solid, flat = true)
+            2 -> {
+                ink.style = Paint.Style.STROKE; ink.strokeWidth = 1.6f * u; ink.color = line
+                c.drawRoundRect(b, b.height() / 2, b.height() / 2, ink)
+                ink.style = Paint.Style.FILL
+            }
+            else -> look.glass(c, look.pill(b), b, glassFill)
+        }
     }
 
     /** A "G" in four colours: a thick ring open on the right, with a bar into the middle. [rad] is its outer radius. */
@@ -407,9 +426,59 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
         return b
     }
 
+    // ---- Resizing from the keyboard ---------------------------------------------------------------------------
+
+    /** On: a handle to drag the keyboard taller or shorter, and a Done button. */
+    var resizing = false; private set
+    private var dragY = Float.NaN
+    private var dragFrom = 100
+    private var dragged = false
+    private val doneRect = RectF()
+    private val handleRect = RectF()
+
+    fun startResize() { cancel(); resizing = true; invalidate() }
+    fun stopResize() { if (resizing) endResize() }
+    private fun endResize() { resizing = false; dragY = Float.NaN; invalidate() }
+
+    private fun drawResize(c: Canvas) {
+        val top = (TOP + BAR + UNDER) * u
+        ink.style = Paint.Style.FILL
+        ink.color = ColorUtils.setAlphaComponent(if (look.dark) Color.BLACK else Color.WHITE, 170)
+        c.drawRect(0f, top - 4 * u, width.toFloat(), height.toFloat(), ink)
+        // The handle along the top edge of the keys
+        handleRect.set(width / 2f - 60 * u, top - 4 * u, width / 2f + 60 * u, top + 24 * u)
+        look.glass(c, look.pill(handleRect), handleRect, look.accent, flat = true)
+        drawIcon(c, "height", handleRect.centerX(), handleRect.centerY(), 20 * u, look.onAccent)
+        drawText(c, "Drag up or down to resize", width / 2f, top + 58 * u, 16 * u, look.text, width - 40 * u)
+        drawText(c, "${p.height}%", width / 2f, top + 84 * u, 14 * u, look.text2, 100 * u)
+        val w = 120 * u; val cy = (top + height) / 2f + 40 * u
+        doneRect.set(width / 2f - w / 2, cy - 22 * u, width / 2f + w / 2, cy + 22 * u)
+        look.glass(c, look.pill(doneRect), doneRect, look.accent, flat = true)
+        drawText(c, "Done", doneRect.centerX(), doneRect.centerY(), 16 * u, look.onAccent, w, bold = true)
+    }
+
+    /** Dragging anywhere changes the height; the keyboard stays put at the bottom, so its top follows the finger. */
+    private fun resizeTouch(e: MotionEvent) {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { dragY = e.rawY; dragFrom = p.height; dragged = false }
+            MotionEvent.ACTION_MOVE -> if (!dragY.isNaN()) {
+                val dy = dragY - e.rawY
+                if (abs(dy) > 8 * dp) dragged = true
+                if (dragged) {
+                    // The rows at 100% are this many pixels tall: moving that far changes the height by 100 points
+                    val rows = rowHeightsAt(100).sum() * u
+                    p.height = (dragFrom + dy / rows * 100).toInt().coerceIn(75, 140)
+                }
+            }
+            MotionEvent.ACTION_UP -> { if (!dragged && doneRect.contains(e.x, e.y)) endResize(); dragY = Float.NaN }
+            MotionEvent.ACTION_CANCEL -> dragY = Float.NaN
+        }
+    }
+
     override fun onDraw(c: Canvas) {
         if (width == 0 || height == 0) return
         c.drawBitmap(still(), 0f, 0f, null)
+        if (resizing) { drawBar(c); drawResize(c); return }
         drawBar(c)
         for (i in 0 until fingers.size()) { val f = fingers.valueAt(i); val k = f.key; if (k != null && !f.swiping) drawKey(c, k, true) }
         if (p.trail) for (i in 0 until fingers.size()) drawTrail(c, fingers.valueAt(i))
@@ -437,7 +506,7 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
                     c.drawRoundRect(cx - 15 * u, cy - 10.5f * u, cx + 15 * u, cy + 10.5f * u, 6 * u, 6 * u, ink)
                     drawText(c, it.text, cx, cy, 12 * u, look.text, 24 * u, bold = true)
                 }
-                it.icon != null -> drawIcon(c, it.icon, cx, cy, (if (it.icon == "gif") 30 else 21) * u, look.text)
+                it.icon != null -> drawIcon(c, it.icon, cx, cy, (if (it.icon == "gif") 30 else 21) * u * p.iconSize / 100f, look.text)
             }
             if (dot && it.act == "gear") { ink.color = look.accent; c.drawCircle(cx + 10 * u, cy - 9 * u, 3.5f * u, ink) }
         }
@@ -552,6 +621,7 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
+        if (resizing) { resizeTouch(e); return true }
         val i = e.actionIndex
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
@@ -747,4 +817,19 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
             "/" to "Slash", "\"" to "Quote", ":" to "Colon", ";" to "Semicolon", "(" to "Open bracket", ")" to "Close bracket", "&" to "And", "*" to "Star",
         )
     }
+}
+
+/** The buttons the top bar can show between the grid and the microphone: action to icon, and their names. */
+object Toolbar {
+    const val MAX = 5
+    val icons = linkedMapOf(
+        "clip" to "clip", "sticker" to "sticker", "gif" to "gif", "gear" to "gear", "palette" to "palette", "language" to "globe",
+        "emoji" to "smile", "translate" to "translate", "edit" to "edit", "undo" to "undo", "redo" to "redo",
+        "one" to "hand", "numbers" to "numbers", "dark" to "moon", "resize" to "height",
+    )
+    val names = mapOf(
+        "clip" to "Clipboard", "sticker" to "Stickers", "gif" to "GIFs", "gear" to "Settings", "palette" to "Themes", "language" to "Language",
+        "emoji" to "Emoji", "translate" to "Translate", "edit" to "Edit text", "undo" to "Undo", "redo" to "Redo",
+        "one" to "One hand", "numbers" to "Number row", "dark" to "Dark mode", "resize" to "Resize",
+    )
 }

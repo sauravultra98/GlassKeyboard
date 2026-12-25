@@ -200,6 +200,10 @@ class KeyboardTest {
         look("black_keys", true) { pitchBlack = true; blackKeys = true; border = 30; icons = "plumpy" }
         look("glass_off_plumpy", false) { glassOn = false; icons = "plumpy"; logo = "smile" }
         look("plumpy_dark_bold", true) { icons = "plumpy"; fontBold = true; font = "sans-serif-condensed" }
+        look("plain_white_plumpy", false) { plain = true; icons = "plumpy"; logo = "google"; badgeStyle = 1; roundAccent = true; emojiKey = false; iconSize = 120 }
+        look("plain_black_plumpy", true) { plain = true; icons = "plumpy"; keyDark = 70; badgeStyle = 2; logo = "smile"; tools = "clip,emoji,translate,undo" }
+        look("light_grey_keys", false) { keyLight = 60; border = 8; icons = "plumpy" }
+        look("resize", false) {}; v.startResize(); lay(v); shot("look_resize_mode"); v.stopResize()
         // A photo behind the glass
         val photo = Bitmap.createBitmap(900, 900, Bitmap.Config.ARGB_8888)
         val paint = android.graphics.Paint()

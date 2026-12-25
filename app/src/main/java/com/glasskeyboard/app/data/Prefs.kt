@@ -29,6 +29,9 @@ class Prefs private constructor(context: Context) {
     var photo by bool("photo", false)
     var photoDim by int("photo_dim", 20)
     var photoBlur by int("photo_blur", 0)
+    var plain by bool("plain", false)               // one plain colour behind the keys instead of glows
+    var plainLight by int("plain_light", 0xFFEEEEEE.toInt())
+    var plainDark by int("plain_dark", 0xFF000000.toInt())
 
     // Keys
     var shape by string("shape", "rounded")
@@ -48,6 +51,9 @@ class Prefs private constructor(context: Context) {
     var gap by int("gap", 50)
     var height by int("height", 104)
     var keyColor by int("key_color", 0)
+    var keyDark by int("key_dark", 19)              // dark mode: how black the keys are
+    var keyLight by int("key_light", 0)             // light mode: how grey the keys are (0 = white)
+    var roundAccent by bool("round_accent", false)  // coloured keys fully round
     var textColor by int("text_color", 0)
     var special by int("special", 0)                // red keys: 0 filled, 1 tinted glass, 2 plain
     var font by string("font", "sans-serif-medium")
@@ -60,10 +66,13 @@ class Prefs private constructor(context: Context) {
     var logoText by string("logo_text", "")
     var logoColor by int("logo_color", 0)
     var badge by bool("badge", true)
+    var badgeStyle by int("badge_style", 0)         // the round plate: 0 glass, 1 filled, 2 outline
     var spaceFill by int("space_fill", 0)           // 0 like the keys, 1 accent, 2 own colour, 3 picture
     var spaceColor by int("space_color", 0xFF3D4FC4.toInt())
 
     var icons by string("icons", "glass")
+    var iconSize by int("icon_size", 100)
+    var tools by string("tools", "clip,sticker,gif,gear,palette")   // up to five, between the grid and the microphone
 
     // Layout
     var languages by string("languages", "en")
@@ -71,6 +80,8 @@ class Prefs private constructor(context: Context) {
     var numberRow by bool("number_row", true)
     var hints by bool("hints", true)
     var oneHand by int("one_hand", 0)               // -1 left, 0 off, 1 right
+    var emojiKey by bool("emoji_key", true)
+    var multiLanguage by bool("multi_language", false)  // suggestions from all chosen languages in the same alphabet
 
     // Typing
     var suggestions by bool("suggestions", true)
@@ -102,11 +113,15 @@ class Prefs private constructor(context: Context) {
     val fontFile get() = File(dir, "font.ttf")
 
     /** For changes that are not a value here, like a new picture in the same file. */
-    fun touch() { _version.value++ }
+    fun touch() { _version.value++; changes.intValue++ }
+
+    /** Read by every value, so a settings screen that shows one is drawn again when anything changes.
+     *  (Compose skips a screen whose only input is this same Prefs object, so the reads must tell it.) */
+    private val changes = androidx.compose.runtime.mutableIntStateOf(0)
 
     fun resetLook() {
         sp.edit().apply {
-            listOf("preset", "color_source", "accent", "tint", "accent_only", "monet_style", "pitch_black", "glow", "photo", "photo_dim", "photo_blur", "shape", "roundness", "glass_on", "black_keys", "glass", "frost",
+            listOf("preset", "color_source", "accent", "tint", "accent_only", "monet_style", "pitch_black", "glow", "photo", "photo_dim", "photo_blur", "plain", "plain_light", "plain_dark", "key_dark", "key_light", "round_accent", "badge_style", "icon_size", "shape", "roundness", "glass_on", "black_keys", "glass", "frost",
                 "shine", "border", "border_color", "border_alpha", "border_style", "border_on", "shadow", "depth", "gap", "height", "key_color", "text_color", "special", "font", "font_size", "font_bold", "bottom_space",
                 "logo", "logo_text", "logo_color", "badge", "space_fill", "space_color", "icons").forEach { remove(it) }
         }.apply()
@@ -114,7 +129,7 @@ class Prefs private constructor(context: Context) {
     }
 
     private fun <T> pref(get: () -> T, set: (T) -> Unit) = object : ReadWriteProperty<Any?, T> {
-        override fun getValue(thisRef: Any?, property: KProperty<*>) = get()
+        override fun getValue(thisRef: Any?, property: KProperty<*>): T { changes.intValue; return get() }
         override fun setValue(thisRef: Any?, property: KProperty<*>, value: T) { if (get() != value) { set(value); touch() } }
     }
     private fun int(k: String, d: Int) = pref({ sp.getInt(k, d) }, { sp.edit().putInt(k, it).apply() })

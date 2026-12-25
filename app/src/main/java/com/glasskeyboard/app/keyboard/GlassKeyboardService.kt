@@ -88,15 +88,20 @@ class GlassKeyboardService : InputMethodService(), Actions, PanelHost {
         typist.lang = l
         // "Forget all learned words" in the settings: read the emptied file again
         if (wiped != Learned.cleared) { wiped = Learned.cleared; loaded = "" }
-        if (loaded == l.id) return
-        loaded = l.id
+        // Typing in several languages at once: the others chosen that use the same alphabet
+        val others = if (prefs.multiLanguage) prefs.languageList.filter { it != l.id && Languages.has(it) && Languages.sameAlphabet(Languages[it], l) } else emptyList()
+        val id = (listOf(l.id) + others).joinToString("+")
+        if (loaded == id) return
+        loaded = id
         typist.suggester = null
         worker.execute {
             runCatching {
-                val d = Dictionary.load(assets.open("dict/${l.id}.txt").bufferedReader(), assets.open("next/${l.id}.txt").bufferedReader())
+                fun dict(x: String) = Dictionary.load(assets.open("dict/$x.txt").bufferedReader(), assets.open("next/$x.txt").bufferedReader())
+                val d = dict(l.id)
+                val extras = others.mapNotNull { x -> runCatching { dict(x) }.getOrNull() }
                 val user = UserWords(File(filesDir, "words/${l.id}.txt"))
-                main.post { if (loaded == l.id) typist.suggester = Suggester(l, d, user, view?.keyMap ?: com.glasskeyboard.app.engine.KeyMap(emptyMap())) }
-            }.onFailure { Log.e("GlassKeyboard", "Could not load the words of ${l.id}", it) }
+                main.post { if (loaded == id) typist.suggester = Suggester(l, d, user, view?.keyMap ?: com.glasskeyboard.app.engine.KeyMap(emptyMap()), extras) }
+            }.onFailure { Log.e("GlassKeyboard", "Could not load the words of $id", it) }
         }
     }
 
@@ -183,6 +188,7 @@ class GlassKeyboardService : InputMethodService(), Actions, PanelHost {
     override fun onFinishInputView(finishing: Boolean) {
         super.onFinishInputView(finishing)
         shown = false
+        view?.stopResize()
         search = null
         typist.end()
         close()
@@ -307,6 +313,7 @@ class GlassKeyboardService : InputMethodService(), Actions, PanelHost {
             "languages_app" -> app("languages")
             "add_sticker", "add_gif" -> app(name)
             "translate" -> translate()
+            "resize" -> { close(); view?.setKeys(page = "abc"); view?.startResize(); sync() }
             "undo" -> typist.key(KeyEvent.KEYCODE_Z, KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON)
             "redo" -> typist.key(KeyEvent.KEYCODE_Z, KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON or KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON)
             "left" -> typist.arrow(-1)
