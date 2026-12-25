@@ -318,6 +318,11 @@ private fun ThemePage(p: Prefs) {
     Group("Colour") {
         row { ChoiceRow("Colour from", listOf(0 to "The theme", 1 to "Wallpaper (Monet)", 2 to "My own"), p.colorSource) { p.colorSource = it } }
         if (p.colorSource == 2) row { ColourRow("My colour", p.accent, false) { p.accent = it } }
+        if (p.colorSource == 0) row { SwitchRow(null, "Monet tint", "Lean any theme to your wallpaper's colours", p.monetTint) { p.monetTint = it } }
+        if (p.colorSource == 0 && p.monetTint) {
+            row { SliderRow("Tint level", p.monetLevel, hint = "How far the theme leans to the wallpaper") { p.monetLevel = it } }
+            row { SwitchRow(null, "Monet coloured keys", "Off keeps the theme's own colour on shift, enter and the rest", p.monetAccent) { p.monetAccent = it } }
+        }
         row { SliderRow("Coloured keys saturation", p.accentSat, 0..150, "0 is grey, 100 as picked, above 100 more vivid") { p.accentSat = it } }
         if (p.colorSource != 0) row { ChoiceRow("Colour goes on", listOf(true to "Coloured keys only", false to "The whole keyboard"), p.accentOnly) { p.accentOnly = it } }
         if (p.colorSource == 1 && !p.accentOnly && android.os.Build.VERSION.SDK_INT >= 31)
