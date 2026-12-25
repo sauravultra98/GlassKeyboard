@@ -518,7 +518,7 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
             val iconPx = 18 * u * p.iconSize / 100f
             val room = minOf(h, r.width()) / 2
             val d = minOf(room - 5 * u, 19 * u)
-            val shown = if (filled) minOf(iconPx, (d - 7 * u) * 2) else iconPx
+            val shown = if (filled) minOf(iconPx, (d - 5.5f * u) * 2) else iconPx
             if (filled) {
                 val q = RectF(cx - d, cy - d, cx + d, cy + d)
                 when {
