@@ -69,6 +69,27 @@ object Emoji {
     }
     fun tones(e: One) = TONES.indices.map { tone(e, it) }
 
+    @Volatile private var byWord: Map<String, String>? = null
+
+    /** The emoji for a typed word ("love" -> 🥰), or null. Words that fit many emoji ("face", "with") count for none. */
+    fun forWord(context: Context, word: String): String? {
+        if (word.length < 3) return null
+        val m = byWord ?: synchronized(this) {
+            byWord ?: run {
+                val count = HashMap<String, Int>()
+                val first = HashMap<String, String>()
+                for (e in load(context).flatMap { it.second }) for (w in e.words.split(' ').distinct()) {
+                    if (w.length < 3) continue
+                    count.merge(w, 1, Int::plus)
+                    first.putIfAbsent(w, e.text)
+                }
+                first.filterKeys { (count[it] ?: 0) <= 6 && it !in COMMON }.also { byWord = it }
+            }
+        }
+        return m[word.lowercase()]
+    }
+    private val COMMON = setOf("the", "and", "with", "for", "you", "not", "but", "all", "out", "off", "one", "two", "big", "little", "small", "open", "closed", "sign", "button", "symbol", "mark")
+
     fun search(context: Context, q: String, limit: Int): List<String> {
         val parts = q.lowercase().split(' ').filter { it.isNotEmpty() }
         if (parts.isEmpty()) return emptyList()

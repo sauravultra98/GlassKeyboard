@@ -302,6 +302,7 @@ private fun ThemePage(p: Prefs) {
         }
         row { LinkRow(Icons.Rounded.Image, "My photo", if (p.photoFile.exists()) "Tap to choose another" else "Put a picture behind the keys") { photo() } }
         if (p.photoFile.exists()) row { SwitchRow(null, "Show the photo", null, p.photo) { p.photo = it } }
+        if (p.photoFile.exists()) row { LinkRow(Icons.Rounded.Delete, "Remove the photo", null) { p.photoFile.delete(); p.photo = false; p.touch() } }
         if (p.photo) {
             row { SliderRow("Photo blur", p.photoBlur) { p.photoBlur = it } }
             row { SliderRow(if (dark) "Darken the photo" else "Lighten the photo", p.photoDim, 0..90) { p.photoDim = it } }
@@ -346,7 +347,7 @@ private fun KeysPage(p: Prefs) {
         row { SliderRow("Shadow", p.shadow) { p.shadow = it } }
     }
     Group("Border") {
-        row { SliderRow("Thickness", p.border, 0..200, "From none to extra thick") { p.border = it } }
+        row { SliderRow("Thickness", p.border, -100..200, "Below 0 also fades the light along the edges, down to no edge at all") { p.border = it } }
         if (p.border > 0) {
             row { ChoiceRow("Style", listOf(0 to "Glass edge", 1 to "Solid line", 2 to "Glow"), p.borderStyle) { p.borderStyle = it } }
             row { ChoiceRow("On", listOf(0 to "Every key", 1 to "Letter keys", 2 to "Coloured keys"), p.borderOn) { p.borderOn = it } }
@@ -383,6 +384,7 @@ private fun SpacePage(p: Prefs) {
             OutlinedTextField(t, { t = it.take(24); p.logoText = t }, Modifier.fillMaxWidth().padding(14.dp), label = { Text("Text on the space bar") }, singleLine = true)
         }
         if (p.logo == "picture") row { LinkRow(Icons.Rounded.Image, "Choose another picture") { logo() } }
+        if (p.logoFile.exists()) row { LinkRow(Icons.Rounded.Delete, "Remove my picture", "Deletes it; the star comes back") { p.logoFile.delete(); if (p.logo == "picture") p.logo = "star"; p.touch() } }
         if (p.logo != "none" && p.logo != "language") row { SwitchRow(null, if (p.logo == "google") "Round plate" else "Glass badge", "A round plate behind the logo", p.badge) { p.badge = it } }
         if (p.badge && p.logo != "none" && p.logo != "language") row { ChoiceRow("Plate", listOf(0 to "Glass", 1 to "Filled", 2 to "Outline"), p.badgeStyle) { p.badgeStyle = it } }
         if (p.logo != "none" && p.logo != "picture" && p.logo != "google") row { ColourRow("Logo colour", p.logoColor, true) { p.logoColor = it } }
@@ -391,6 +393,7 @@ private fun SpacePage(p: Prefs) {
         row { ChoiceRow(null, listOf(0 to "Like the keys", 1 to "Theme colour", 2 to "My own colour", 3 to "My picture"), p.spaceFill) { if (it == 3 && !p.spaceFile.exists()) back() else p.spaceFill = it } }
         if (p.spaceFill == 2) row { ColourRow("Space bar colour", p.spaceColor, false) { p.spaceColor = it } }
         if (p.spaceFill == 3) row { LinkRow(Icons.Rounded.Image, "Choose another picture") { back() } }
+        if (p.spaceFile.exists()) row { LinkRow(Icons.Rounded.Delete, "Remove the picture", "Deletes it; the space bar looks like the keys again") { p.spaceFile.delete(); if (p.spaceFill == 3) p.spaceFill = 0; p.touch() } }
     }
 }
 
@@ -438,6 +441,7 @@ private fun TypingPage(p: Prefs) {
         row { SwitchRow(Icons.Rounded.Spellcheck, "Correct mistakes", "Space fixes the word; delete right after takes it back", p.autoCorrect) { p.autoCorrect = it } }
         row { SwitchRow(Icons.Rounded.TextFields, "Capital letters", "At the start of sentences", p.autoCaps) { p.autoCaps = it } }
         row { SwitchRow(Icons.Rounded.SpaceBar, "Double space for a full stop", null, p.doubleSpace) { p.doubleSpace = it } }
+        row { SwitchRow(Icons.Rounded.EmojiEmotions, "Emoji suggestions", "An emoji for the word you type, like 🍕 for pizza; tapping it adds it after the word", p.emojiSuggest) { p.emojiSuggest = it } }
     }
     Group("Learning") {
         row { SwitchRow(Icons.Rounded.School, "Learn my words", "Stays on this phone. Never in password fields or private tabs.", p.learn) { p.learn = it } }
@@ -465,7 +469,11 @@ private fun LayoutPage(p: Prefs) {
         row { ChoiceRow("One hand", listOf(-1 to "Left", 0 to "Off", 1 to "Right"), p.oneHand) { p.oneHand = it } }
         row { SliderRow("Hold time", p.holdMs, 180..700, "Before a held key shows its symbols", " ms") { p.holdMs = it } }
     }
-    Group("Top bar") { row { ToolsRow(p) } }
+    Group("Top bar") {
+        row { SwitchRow(null, "Grid button", "At the left end; all tools are also in Settings", p.barGrid) { p.barGrid = it } }
+        row { SwitchRow(null, "Microphone button", "At the right end", p.barMic) { p.barMic = it } }
+        row { ToolsRow(p) }
+    }
 }
 
 @Composable
@@ -620,7 +628,7 @@ private fun ToolsRow(p: Prefs) {
     val chosen = p.tools.split(",").filter { it in com.glasskeyboard.app.keyboard.Toolbar.icons }
     Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp)) {
         Text("Buttons between the grid and the microphone", style = MaterialTheme.typography.bodyLarge)
-        Text("${chosen.size} of ${com.glasskeyboard.app.keyboard.Toolbar.MAX} chosen. The grid button always shows the rest.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        Text("${chosen.size} of ${com.glasskeyboard.app.keyboard.Toolbar.MAX} chosen. Tap a chosen one to take it off; none at all is fine too.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         FlowRow(Modifier.padding(top = 9.dp), horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             for ((id, icon) in com.glasskeyboard.app.keyboard.Toolbar.icons) {
                 val on = id in chosen

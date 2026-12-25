@@ -27,6 +27,8 @@ class Typist(
 ) {
     var lang: Lang = Languages["en"]
     @Volatile var suggester: Suggester? = null
+    /** The emoji for a word, set by the keyboard (from the emoji list); null for none. */
+    var emojiFor: (String) -> String? = { null }
         set(v) { field = v; refresh() }
 
     /** 0 off, 1 the next letter, 2 locked. */
@@ -34,6 +36,8 @@ class Typist(
     var suggestions = Suggestions("", emptyList()); private set
     /** The field takes normal text: words are suggested and swiping works. */
     var predictive = false; private set
+    /** Swiping works in any normal text field, also where the app asks for no suggestions (search boxes, many chats). */
+    var swipeable = false; private set
     var secret = false; private set
     private var learning = true
     private var inputType = 0
@@ -64,6 +68,7 @@ class Typist(
         val address = text && (v == InputType.TYPE_TEXT_VARIATION_URI || v == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS || v == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS)
         predictive = text && !secret && !address && prefs.suggestions &&
             (inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS == 0) && (inputType and InputType.TYPE_TEXT_FLAG_AUTO_COMPLETE == 0)
+        swipeable = text && !secret && !address
         learning = prefs.learn && !secret && !address && (info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING == 0)
         cursor = info.initialSelEnd
         selection = if (info.initialSelStart >= 0) info.initialSelEnd - info.initialSelStart else 0
@@ -119,7 +124,8 @@ class Typist(
             put(composing.toString(), true)
         } else {
             val ends = s in ENDS
-            if (composing.isNotEmpty()) finish((ends || s == ")") && prefs.autoCorrect && !swiped, "")
+            // After a swiped word, a letter starts a new word (in fields without suggestions letters are not composed)
+            if (composing.isNotEmpty()) finish((ends || s == ")") && prefs.autoCorrect && !swiped, if (swiped && s.isNotEmpty() && s.all { lang.isWordChar(it) }) " " else "")
             else if ((ends || s == ")") && autoSpace && before(1) == " ") {
                 // The space a tapped word brought moves behind the comma
                 cut(ic, 1)
@@ -187,6 +193,7 @@ class Typist(
     /** One of the words in the bar was tapped. */
     fun pick(i: Int) {
         val w = suggestions.words.getOrNull(i) ?: return
+        if (isEmoji(w)) { pickEmoji(w); return }
         batch {
             val typed = composing.toString()
             put("$w ", false)
@@ -198,6 +205,20 @@ class Typist(
             if (shift == 1) shift = 0
             after()
         }
+    }
+
+    private fun isEmoji(w: String) = w.isNotEmpty() && w.codePointAt(0).let { it >= 0x2190 && !Character.isLetterOrDigit(it) }
+
+    /** The emoji from the bar: the word stays (with its correction), the emoji comes after it. */
+    private fun pickEmoji(e: String) = batch {
+        val word = suggestions.auto ?: composing.toString()
+        put(if (word.isEmpty()) "$e " else "$word $e ", false)
+        if (word.isNotEmpty()) learn(word, 1)
+        composing.setLength(0); swiped = false; undo = null
+        prev = null
+        autoSpace = true
+        if (shift == 1) shift = 0
+        after()
     }
 
     /** Takes a learned word out again; null when it was not a learned one. */
@@ -213,7 +234,7 @@ class Typist(
     /** A line drawn over the keys, in key widths. */
     fun swipe(xs: FloatArray, ys: FloatArray): Boolean {
         val s = suggester ?: return false
-        if (!predictive) return false
+        if (!swipeable) return false
         val words = s.swipe(xs, ys, if (composing.isNotEmpty()) composing.toString() else prev, learning)
         if (words.isEmpty()) return false
         batch {
@@ -411,7 +432,9 @@ class Typist(
         val up = typed.isEmpty() && shift == 1 && lang.cased
         val l = lang
         background.execute {
-            val r = if (quiet) Suggestions("", emptyList()) else s.suggest(typed, p, prefs.autoCorrect, learning)
+            var r = if (quiet) Suggestions("", emptyList()) else s.suggest(typed, p, prefs.autoCorrect, learning)
+            // An emoji for the word, in the last place of the bar
+            if (prefs.emojiSuggest && typed.length >= 3) runCatching { emojiFor(r.auto ?: typed) }.getOrNull()?.let { e -> r = Suggestions(r.typed, r.words.take(2) + e, r.auto) }
             // Next words at the start of a sentence get their capital
             val shown = if (up) Suggestions("", r.words.map { Caps.FIRST.apply(it, l) }) else r
             main.execute { if (n == round) { suggestions = shown; onChange() } }

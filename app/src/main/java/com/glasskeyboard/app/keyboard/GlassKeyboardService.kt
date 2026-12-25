@@ -70,6 +70,7 @@ class GlassKeyboardService : InputMethodService(), Actions, PanelHost {
         super.onCreate()
         prefs = Prefs.get(this)
         typist = Typist(prefs, { currentInputConnection }, worker, { main.post(it) }, ::sync)
+        typist.emojiFor = { Emoji.forWord(this, it) }
         load()
         getSystemService(ClipboardManager::class.java)?.addPrimaryClipChangedListener(clipListener)
         scope.launch { prefs.version.drop(1).collect { restyle() } }
@@ -152,7 +153,7 @@ class GlassKeyboardService : InputMethodService(), Actions, PanelHost {
     private fun sync() {
         val v = view ?: return
         v.setKeys(lang = typist.lang, shift = typist.shift)
-        v.canSwipe = typist.predictive && search == null
+        v.canSwipe = typist.swipeable && search == null
         v.hidden = typist.secret
         val q = search
         if (q != null) v.setBar(if (q.isEmpty()) recent() else Emoji.search(this, q.toString(), 6), false, q.toString(), hasUpdate())

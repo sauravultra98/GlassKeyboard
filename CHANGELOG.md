@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.3.0
+
+- **Swipe typing fixed**: a swipe that starts slowly no longer opens the symbol menu, and swiping now works in search boxes and chats that ask for no suggestions
+- **Border below 0%**: also fades the light along the edges, down to keys with no edge at all
+- **Remove pictures**: the space bar logo, the space bar background and the theme photo
+- **Top bar**: the grid and microphone buttons can be taken off too
+- **Plumpy icons** closer to the design: solid shapes with white details on light keys, a round shift button, a tag-shaped delete key and a two-tone enter arrow
+- **Key popup**: a taller bubble that grows out of the key, with a bigger letter
+- **Emoji suggestions**: an emoji for the word you type (🍕 for pizza); tapping it adds it after the word
+
 ## v1.2.0
 
 - **Settings switches** now flip as soon as you tap them

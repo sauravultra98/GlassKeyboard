@@ -56,11 +56,14 @@ object Icons {
         matrix.setScale(s, s)
         matrix.preTranslate(-icon.x, -icon.y)
         matrix.postTranslate(cx - size / 2, cy - size / 2)
+        // Plumpy in dark ink (light keys): solid bodies with white details, as on the design picture; the smiley stays soft grey
+        val solidBody = pack == "plumpy" && name != "smile" && androidx.core.graphics.ColorUtils.calculateLuminance(color) < .5
         for ((o, p) in icon.layers) {
             p.transform(matrix, out)
             out.fillType = p.fillType
             // Details (-1) are white in light and dark alike
-            if (o < 0) { paint.color = Color.WHITE; paint.alpha = a } else { paint.color = color; paint.alpha = (a * o).toInt() }
+            if (o < 0) { paint.color = Color.WHITE; paint.alpha = a }
+            else { paint.color = color; paint.alpha = (a * (if (solidBody && o < 1) 1f else o)).toInt() }
             c.drawPath(out, paint)
         }
         paint.color = color

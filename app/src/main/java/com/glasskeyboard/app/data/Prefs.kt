@@ -73,6 +73,8 @@ class Prefs private constructor(context: Context) {
     var icons by string("icons", "glass")
     var iconSize by int("icon_size", 100)
     var tools by string("tools", "clip,sticker,gif,gear,palette")   // up to five, between the grid and the microphone
+    var barGrid by bool("bar_grid", true)           // the grid button at the left end of the top bar
+    var barMic by bool("bar_mic", true)             // the microphone at the right end
 
     // Layout
     var languages by string("languages", "en")
@@ -92,6 +94,7 @@ class Prefs private constructor(context: Context) {
     var trail by bool("trail", true)
     var learn by bool("learn", true)
     var popup by bool("popup", true)
+    var emojiSuggest by bool("emoji_suggest", true)   // an emoji for the word in the suggestion bar
     var vibrate by int("vibrate", 35)
     var sound by int("sound", 0)
     var holdMs by int("hold_ms", 320)
