@@ -227,6 +227,9 @@ class Panels(private val context: Context, private val look: Look, private val h
                 addView(text(t.name, 12f, color).apply { gravity = Gravity.CENTER; maxLines = 1; ellipsize = TextUtils.TruncateAt.END; setPadding(dp(3f), dp(5f), dp(3f), 0) })
                 contentDescription = t.name + if (t.on) ", on" else ""
                 tap(this) { host.act(t.act) }
+                // Holding a tool puts it in the top bar
+                val bar = if (t.act == "languages") "language" else t.act
+                if (bar in Toolbar.icons) setOnLongClickListener { host.feedback(1); host.act("pin:$bar"); true }
             }, 18f, if (t.on) look.accent else null)
         }, dp(66f)))
     }

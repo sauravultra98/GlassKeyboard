@@ -268,6 +268,17 @@ class GlassKeyboardService : InputMethodService(), Actions, PanelHost {
 
     private fun say(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
 
+    private fun pin(tool: String, on: Boolean) {
+        val now = prefs.tools.split(",").filter { it in Toolbar.icons }
+        val name = Toolbar.names[tool] ?: return
+        when {
+            !on -> { prefs.tools = (now - tool).joinToString(","); say("$name taken off the bar. Hold a tool in the grid to put it back.") }
+            tool in now -> say("$name is in the bar already")
+            now.size >= Toolbar.MAX -> say("The bar is full: hold a button there to take it off first")
+            else -> { prefs.tools = (now + tool).joinToString(","); say("$name put in the bar") }
+        }
+    }
+
     // ---- Keys -------------------------------------------------------------------------------------------------
 
     override fun type(s: String) {
@@ -297,6 +308,8 @@ class GlassKeyboardService : InputMethodService(), Actions, PanelHost {
     override fun forget(i: Int) { say(typist.forget(i)?.let { "\"$it\" forgotten" } ?: "Not one of your learned words") }
 
     override fun act(name: String) {
+        // Holding a button in the bar takes it off; holding a tool in the grid puts it in the bar
+        if (name.startsWith("unpin:") || name.startsWith("pin:")) { pin(name.substringAfter(":"), name.startsWith("pin:")); return }
         when (name) {
             "abc" -> { val num = panel != null && view?.page == "num"; close(); if (!num) view?.setKeys(page = "abc"); sync() }
             "sym", "sym2" -> view?.setKeys(page = name)

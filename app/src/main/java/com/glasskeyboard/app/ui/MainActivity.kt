@@ -233,6 +233,7 @@ private fun Home(p: Prefs, go: (String) -> Unit, resumed: Int, updater: Updater)
         row { LinkRow(Icons.Rounded.Keyboard, "Keys", "Shape, border, glass, frost, size", SHAPES.first { it.first == p.shape }.second) { go("keys") } }
         row { LinkRow(Icons.Rounded.SpaceBar, "Space bar", "Logo and background") { go("space") } }
         row { LinkRow(Icons.Rounded.Interests, "Icons", "Icon packs", PackIcons.packs.first { it.first == p.icons }.second) { go("icons") } }
+        row { LinkRow(Icons.Rounded.ViewWeek, "Top bar", "Its buttons: add, take off, flat or glass") { go("layout") } }
     }
     Group("Typing") {
         row { LinkRow(Icons.Rounded.Language, "Languages", null, p.languageList.joinToString { Languages[it].short }) { go("languages") } }
@@ -317,6 +318,7 @@ private fun ThemePage(p: Prefs) {
     Group("Colour") {
         row { ChoiceRow("Colour from", listOf(0 to "The theme", 1 to "Wallpaper (Monet)", 2 to "My own"), p.colorSource) { p.colorSource = it } }
         if (p.colorSource == 2) row { ColourRow("My colour", p.accent, false) { p.accent = it } }
+        row { SliderRow("Coloured keys saturation", p.accentSat, 0..150, "0 is grey, 100 as picked, above 100 more vivid") { p.accentSat = it } }
         if (p.colorSource != 0) row { ChoiceRow("Colour goes on", listOf(true to "Coloured keys only", false to "The whole keyboard"), p.accentOnly) { p.accentOnly = it } }
         if (p.colorSource == 1 && !p.accentOnly && android.os.Build.VERSION.SDK_INT >= 31)
             row { ChoiceRow("Monet colours", listOf(0 to "One colour", 1 to "Full palette"), p.monetStyle, "Full palette uses all of your wallpaper's colours for the glows") { p.monetStyle = it } }
@@ -347,7 +349,11 @@ private fun KeysPage(p: Prefs) {
         row { SliderRow("Shadow", p.shadow) { p.shadow = it } }
     }
     Group("Border") {
-        row { SliderRow("Thickness", p.border, -100..200, "Below 0 also fades the light along the edges, down to no edge at all") { p.border = it } }
+        row {
+            SliderRow("Thickness", p.border, -100..200, "Steps of 0.04 dp: very thin outlines below 1 dp. Below 0 the light along the edges fades too, down to no edge at all.",
+                format = { if (it < 0) "no edge ${-it}%" else "%.2f dp".format(it * .04f) }) { p.border = it }
+        }
+        row { SliderRow("Fine thickness", p.border.coerceIn(0, 25), 0..25, "For hairline outlines between 0 and 1 dp", format = { "%.2f dp".format(it * .04f) }) { p.border = it } }
         if (p.border > 0) {
             row { ChoiceRow("Style", listOf(0 to "Glass edge", 1 to "Solid line", 2 to "Glow"), p.borderStyle) { p.borderStyle = it } }
             row { ChoiceRow("On", listOf(0 to "Every key", 1 to "Letter keys", 2 to "Coloured keys"), p.borderOn) { p.borderOn = it } }
@@ -470,6 +476,8 @@ private fun LayoutPage(p: Prefs) {
         row { SliderRow("Hold time", p.holdMs, 180..700, "Before a held key shows its symbols", " ms") { p.holdMs = it } }
     }
     Group("Top bar") {
+        row { ChoiceRow("Look", listOf(0 to "Flat, like Gboard", 1 to "Glass bar"), p.barStyle) { p.barStyle = it } }
+        row { Text("On the keyboard: hold a button in the bar to take it off, hold a tool in the grid to put it in the bar.", Modifier.padding(horizontal = 18.dp, vertical = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall) }
         row { SwitchRow(null, "Grid button", "At the left end; all tools are also in Settings", p.barGrid) { p.barGrid = it } }
         row { SwitchRow(null, "Microphone button", "At the right end", p.barMic) { p.barMic = it } }
         row { ToolsRow(p) }

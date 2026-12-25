@@ -26,15 +26,18 @@ object Icons {
         if (name == "star") return star
         return cache.getOrPut("$pack/$name") {
             val all = lines ?: context.assets.open("icons.txt").bufferedReader().useLines { l -> l.filter { '\t' in it }.associate { it.substringBefore('\t') to it.substringAfter('\t') } }.also { lines = it }
-            val row = all["$pack/$name"] ?: all["glass/$name"] ?: return@getOrPut null
+            val key = if ("$pack/$name" in all) "$pack/$name" else "glass/$name"
+            val row = all[key] ?: return@getOrPut null
+            // Material Symbols (24 box) need even-odd for their holes; the Plumpy shapes drawn for this app overlap on purpose
+            val evenOdd = row.startsWith("0 0 24\t") && !key.startsWith("plumpy/")
             val (box, paths) = row.split('\t')
             val b = box.split(' ').map { it.toFloat() }
-            val layers = paths.split('|').map { it.substringBefore(':').toFloat() to PathParser.createPathFromPathData(it.substringAfter(':')).apply { if (row.startsWith("0 0 24\t")) fillType = Path.FillType.EVEN_ODD } }
+            val layers = paths.split('|').map { it.substringBefore(':').toFloat() to PathParser.createPathFromPathData(it.substringAfter(':')).apply { if (evenOdd) fillType = Path.FillType.EVEN_ODD } }
             Icon(b[0], b[1], b[2], if (layers.any { it.first < 0 }) details(layers) else layers)
         }
     }
 
-    /** Plumpy: the largest piece is the body (soft); pieces inside it are details (-1, drawn white); pieces beside it are body too.
+    /** Plumpy from Phosphor: the largest piece is the body (soft); pieces inside it are details (-1, solid); pieces beside it are body too.
      *  With no detail inside, the whole icon is drawn solid. */
     private fun details(layers: List<Pair<Float, Path>>): List<Pair<Float, Path>> {
         val soft = layers.firstOrNull { it.first > 0 && it.first < 1 }?.first ?: .45f
@@ -51,22 +54,17 @@ object Icons {
     @Synchronized fun draw(c: Canvas, context: Context, pack: String, name: String, cx: Float, cy: Float, size: Float, paint: Paint) {
         val icon = get(context, pack, name) ?: return
         val a = paint.alpha
-        val color = paint.color
         val s = size / icon.size
         matrix.setScale(s, s)
         matrix.preTranslate(-icon.x, -icon.y)
         matrix.postTranslate(cx - size / 2, cy - size / 2)
-        // Plumpy in dark ink (light keys): solid bodies with white details, as on the design picture; the smiley stays soft grey
-        val solidBody = pack == "plumpy" && name != "smile" && androidx.core.graphics.ColorUtils.calculateLuminance(color) < .5
         for ((o, p) in icon.layers) {
             p.transform(matrix, out)
             out.fillType = p.fillType
-            // Details (-1) are white in light and dark alike
-            if (o < 0) { paint.color = Color.WHITE; paint.alpha = a }
-            else { paint.color = color; paint.alpha = (a * (if (solidBody && o < 1) 1f else o)).toInt() }
+            // Plumpy: soft shapes and solid details in the same colour; details (-1) are solid
+            paint.alpha = (a * (if (o < 0) 1f else o)).toInt()
             c.drawPath(out, paint)
         }
-        paint.color = color
         paint.alpha = a
     }
 }

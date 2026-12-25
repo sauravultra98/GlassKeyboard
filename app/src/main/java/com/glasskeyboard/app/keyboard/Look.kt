@@ -65,7 +65,7 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
     val black = dark && p.pitchBlack
 
     private val source = when (p.colorSource) { 1 -> wallpaperColor(context, dark) ?: pal.accent; 2 -> p.accent; else -> 0 }
-    val accent: Int = if (source == 0) pal.accent else readable(source)
+    val accent: Int = saturate(if (source == 0) pal.accent else readable(source))
     val onAccent = if (ColorUtils.calculateContrast(Color.WHITE, accent) >= 2.7) Color.WHITE else 0xFF16181A.toInt()
     private val t = if (source == 0 || p.accentOnly) 0f else p.tint / 100f
     /** Monet's three accent families (Android 12+), for glows in the wallpaper's own colours. */
@@ -292,6 +292,14 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
 
     private fun white(a: Float) = ColorUtils.setAlphaComponent(Color.WHITE, (255 * a).toInt().coerceIn(0, 255))
     private fun shade(a: Float) = ColorUtils.setAlphaComponent(Color.BLACK, (255 * a).toInt().coerceIn(0, 255))
+    /** The coloured keys' saturation setting: 0 grey, 100 as picked, up to 150 more vivid. */
+    private fun saturate(c: Int): Int {
+        if (p.accentSat == 100) return c
+        val h = FloatArray(3)
+        ColorUtils.colorToHSL(c, h)
+        h[1] = (h[1] * p.accentSat / 100f).coerceIn(0f, 1f)
+        return ColorUtils.HSLToColor(h)
+    }
     private fun grey(level: Float) = level.toInt().coerceIn(0, 255).let { Color.rgb(it, it, it) }
 
     /** The outline of a key. [round] keys (?123, enter, space) stay fully round in the rounded shapes. */
