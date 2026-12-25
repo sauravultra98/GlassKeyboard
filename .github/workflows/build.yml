@@ -32,6 +32,13 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      # The Android jar the tests run on (about 150 MB), kept between builds
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('gradle/libs.versions.toml', 'app/build.gradle.kts') }}
+          restore-keys: robolectric-
+
       - name: Android SDK platform 37
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" > /dev/null || true
 
@@ -96,6 +103,12 @@ jobs:
         with:
           name: test-reports
           path: app/build/reports/tests/
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-pictures
+          path: build/shots/
 
       - name: Publish GitHub Release
         if: steps.sign.outputs.release == 'true' && steps.sign.outputs.signed == 'true'

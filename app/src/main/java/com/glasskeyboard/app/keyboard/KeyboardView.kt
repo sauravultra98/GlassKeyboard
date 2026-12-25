@@ -315,7 +315,7 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
     private fun drawKey(c: Canvas, k: Key, pressed: Boolean = false) {
         val r = k.r
         if (k.act == "space") { drawSpace(c, k, pressed); return }
-        look.glass(c, k.path, r, if (k.accent) look.accentFill() else null, pressed)
+        look.glass(c, k.path, r, if (k.accent) look.accentFill() else null, pressed, edge = look.edgeFor(k.accent))
         val color = if (k.accent) look.accentText() else look.text
         val fs = p.fontSize / 100f * u
         val up = shift > 0 && page == "abc"
@@ -335,7 +335,7 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
     private fun drawSpace(c: Canvas, k: Key, pressed: Boolean) {
         val r = k.r
         val ground = when (p.spaceFill) { 1 -> look.accent; 2 -> p.spaceColor; else -> 0 }
-        look.glass(c, k.path, r, if (ground != 0) ground else null, pressed)
+        look.glass(c, k.path, r, if (ground != 0) ground else null, pressed, edge = look.edgeFor(false))
         val photo = look.spacePicture
         if (photo != null) { c.save(); c.clipPath(k.path); Look.cover(c, photo, r, Paint(Paint.FILTER_BITMAP_FLAG)); c.restore() }
         val onGround = if (ground != 0 && ColorUtils.calculateLuminance(ground) > .45) 0xFF16181A.toInt() else Color.WHITE
@@ -353,9 +353,14 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
             drawText(c, word, cx, cy, 14.5f * u, if (p.logoColor != 0) p.logoColor else quiet, r.width() * .8f)
         } else if (word == null && p.logo != "none") {
             val rad = min(20 * u, r.height() / 2 - 4 * u)
-            if (p.badge) { val b = RectF(cx - rad, cy - rad, cx + rad, cy + rad); look.glass(c, look.pill(b), b, badgeFill) }
+            if (p.badge) {
+                val b = RectF(cx - rad, cy - rad, cx + rad, cy + rad)
+                // The G sits on a white plate, like a button
+                look.glass(c, look.pill(b), b, if (p.logo == "google") (if (look.dark) 0xFF2B2B2B.toInt() else Color.WHITE) else badgeFill)
+            }
             val own = look.logoPicture
-            if (p.logo == "picture" && own != null) {
+            if (p.logo == "google") drawG(c, cx, cy, rad * (if (p.badge) .62f else .9f))
+            else if (p.logo == "picture" && own != null) {
                 val q = if (p.badge) rad * .92f else rad
                 c.save()
                 if (p.badge) c.clipPath(look.pill(RectF(cx - q, cy - q, cx + q, cy + q)))
@@ -367,8 +372,24 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
                 drawIcon(c, if (p.logo == "picture") "star" else p.logo, cx, cy, rad * 1.2f, color)
             }
         }
-        // With more than one language, show which one is on
-        if (languageCount > 1 && word == null && r.width() > 130 * u) drawText(c, lang.short, r.right - 21 * u, cy, 11 * u, quiet, 26 * u)
+        // With more than one language and no logo, show which one is on
+        if (languageCount > 1 && p.logo == "none" && r.width() > 130 * u) drawText(c, lang.short, r.right - 21 * u, cy, 11 * u, quiet, 26 * u)
+    }
+
+    /** A "G" in four colours: a thick ring open on the right, with a bar into the middle. [rad] is its outer radius. */
+    private fun drawG(c: Canvas, cx: Float, cy: Float, rad: Float) {
+        val t = rad * .38f
+        val rr = rad - t / 2
+        val o = RectF(cx - rr, cy - rr, cx + rr, cy + rr)
+        val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = t; strokeCap = Paint.Cap.BUTT }
+        // Angles start at 3 o'clock and go clockwise
+        fun arc(color: Long, from: Float, sweep: Float) { pen.color = color.toInt(); c.drawArc(o, from, sweep, false, pen) }
+        arc(0xFFEA4335, -138f, 98f)   // red, the top
+        arc(0xFFFBBC05, 148f, 74f)    // yellow, the left
+        arc(0xFF34A853, 40f, 110f)    // green, the bottom
+        arc(0xFF4285F4, 0f, 42f)      // blue, lower right
+        val bar = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF4285F4.toInt() }
+        c.drawRect(cx - t * .05f, cy - t / 2, cx + rad, cy + t / 2, bar)
     }
 
     /** Everything that stays the same while fingers move is kept as one picture. */

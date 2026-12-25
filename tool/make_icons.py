@@ -50,10 +50,37 @@ def pho(w, name):
     return paths(get(f"https://raw.githubusercontent.com/phosphor-icons/core/main/assets/{w}/{name}{'' if w == 'regular' else '-' + w}.svg"))
 
 
+NUM = r"-?(?:\d+\.?\d*|\.\d+)(?:e-?\d+)?"
+
+
+def subpaths(d):
+    """Splits a path at each move, turning relative moves into absolute ones so each piece stands alone."""
+    out, sx, sy = [], 0.0, 0.0
+    for piece in [s for s in re.split(r"(?=[Mm])", d) if s]:
+        cmd, rest = piece[0], piece[1:].lstrip()
+        m = re.match(rf"({NUM})\s*,?\s*({NUM})", rest)
+        x, y = float(m.group(1)), float(m.group(2))
+        if cmd == "m": x, y = sx + x, sy + y
+        sx, sy = x, y
+        after = rest[m.end():]
+        # More number pairs right after a move are line-tos of the same kind
+        if re.match(rf"\s*,?\s*{NUM}", after): after = ("l" if cmd == "m" else "L") + after
+        out.append(f"M{x:g},{y:g}" + after)
+    return out
+
+
+def plumpy(p):
+    """Two-tone: the outer body soft, the details inside it solid (Phosphor's filled icons, split)."""
+    box, ps = pho("fill", p)
+    parts = [s for o, d in ps for s in subpaths(d)]
+    return box, [("1", parts[0])] if len(parts) == 1 else [("0.4", parts[0])] + [("1", s) for s in parts[1:]]
+
+
 def one(job):
     pack, n = job; m, solid, p = N[n]
     try:
         if (pack, n) == ("glass", "sticker"): box, ps = "0 0 24", [("1", STICKER)]
+        elif pack == "plumpy": box, ps = plumpy(p)
         elif pack == "glass": box, ps = sym("rounded", m, solid)
         elif pack == "sharp": box, ps = sym("sharp", m, 1)
         elif n == "gif" and pack in ("plump", "duo"): box, ps = pho("bold" if pack == "plump" else "regular", p)
@@ -66,7 +93,7 @@ def one(job):
     except Exception as e: return f"!{pack}/{n} {e}"
 
 
-with cf.ThreadPoolExecutor(12) as ex: rows = list(ex.map(one, [(p, n) for p in ("glass", "plump", "duo", "solid", "line", "sharp") for n in N]))
+with cf.ThreadPoolExecutor(12) as ex: rows = list(ex.map(one, [(p, n) for p in ("glass", "plump", "duo", "solid", "line", "sharp", "plumpy") for n in N]))
 bad = [r for r in rows if r[0] == "!"]
 print(len(rows) - len(bad), "icons", *bad, sep="\n")
 open(OUT, "w", encoding="utf-8", newline="\n").write("\n".join(r for r in rows if r[0] != "!") + "\n")

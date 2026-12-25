@@ -20,8 +20,8 @@ android {
         applicationId = "com.glasskeyboard.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
     }
 
     signingConfigs {
@@ -61,6 +61,9 @@ android {
             it.maxHeapSize = "3g"
             it.systemProperty("robolectric.graphicsMode", "NATIVE")
             it.systemProperty("shots", rootProject.file("build/shots").path)
+            // Robolectric's Android jar from Google's copy of Maven Central, which does not turn build machines away (429)
+            it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
+            it.systemProperty("robolectric.dependency.repo.id", "google-maven-central")
             it.testLogging { showStandardStreams = true }
         }
     }

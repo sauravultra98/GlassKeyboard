@@ -1,5 +1,19 @@
 # Changelog
 
+## v1.1.0
+
+Thicker glass and many more ways to make it yours.
+
+- **Depth**: keys look like raised, thick glass, with light from above and a gloss on the top half
+- **Border**: three styles (glass edge, solid line, glow) and a choice of which keys get one
+- **Keyboard height** in seven steps, from extra short to extra tall; normal is a little taller than before
+- **Black keys** with pitch black: no tint, just a thin border
+- **Glass effect** switch: turn it off for solid keys
+- **Colours**: put your colour on the coloured keys only, and use one Monet colour or the wallpaper's full palette
+- **Plumpy icons**: a new two-tone pack, soft shapes with solid details
+- **Fonts**: five more, your own .ttf or .otf file, and bold letters
+- **Space bar**: a G logo with or without its round plate; the language shows only when there is no logo
+
 ## v1.0.0
 
 The first version.

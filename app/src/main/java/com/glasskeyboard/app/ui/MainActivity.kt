@@ -282,6 +282,7 @@ private fun ThemePage(p: Prefs) {
     Group("Mode") {
         row { ChoiceRow(null, listOf(0 to "Follow phone", 1 to "Light", 2 to "Dark"), p.mode) { p.mode = it } }
         row { SwitchRow(null, "Pitch black in dark", "A fully black background, best on OLED screens", p.pitchBlack) { p.pitchBlack = it } }
+        if (p.pitchBlack) row { SwitchRow(null, "Black keys", "Keys black too, with no tint. Their border shows where they are (Keys → Border)", p.blackKeys) { p.blackKeys = it } }
     }
     Group("Background") {
         row {
@@ -309,7 +310,10 @@ private fun ThemePage(p: Prefs) {
     Group("Colour") {
         row { ChoiceRow("Colour from", listOf(0 to "The theme", 1 to "Wallpaper (Monet)", 2 to "My own"), p.colorSource) { p.colorSource = it } }
         if (p.colorSource == 2) row { ColourRow("My colour", p.accent, false) { p.accent = it } }
-        if (p.colorSource != 0) row { SliderRow("Intensity", p.tint, hint = "0 colours only the coloured keys, 100 the whole keyboard") { p.tint = it } }
+        if (p.colorSource != 0) row { ChoiceRow("Colour goes on", listOf(true to "Coloured keys only", false to "The whole keyboard"), p.accentOnly) { p.accentOnly = it } }
+        if (p.colorSource == 1 && !p.accentOnly && android.os.Build.VERSION.SDK_INT >= 31)
+            row { ChoiceRow("Monet colours", listOf(0 to "One colour", 1 to "Full palette"), p.monetStyle, "Full palette uses all of your wallpaper's colours for the glows") { p.monetStyle = it } }
+        if (p.colorSource != 0 && !p.accentOnly) row { SliderRow("Intensity", p.tint, hint = "How strongly the colour fills the keyboard") { p.tint = it } }
     }
     Group(null) { row { LinkRow(Icons.Rounded.RestartAlt, "Reset the look", "Theme, keys, space bar and icons back to the start") { p.resetLook() } } }
 }
@@ -320,20 +324,27 @@ private fun KeysPage(p: Prefs) {
         row { ChoiceRow(null, SHAPES, p.shape) { p.shape = it } }
         if (p.shape in listOf("rounded", "squircle", "leaf", "cut")) row { SliderRow("Roundness", p.roundness) { p.roundness = it } }
         row { SliderRow("Space between keys", p.gap) { p.gap = it } }
-        row { SliderRow("Height", p.height, 75..140) { p.height = it } }
+        row { ChoiceRow("Keyboard height", HEIGHTS, HEIGHTS.minByOrNull { kotlin.math.abs(it.first - p.height) }!!.first) { p.height = it } }
+        row { SliderRow("Fine height", p.height, 75..140) { p.height = it } }
         row { SliderRow("Space under the keyboard", p.bottomSpace, 0..60, unit = " dp") { p.bottomSpace = it } }
     }
     Group("Glass") {
-        row { SliderRow("Glass level", p.glass, hint = "How much of the background shows through") { p.glass = it } }
-        row { SliderRow("Frost level", p.frost, hint = "How blurred and milky the glass is") { p.frost = it } }
+        row { SwitchRow(null, "Glass effect", "Off makes the keys solid, with nothing showing through", p.glassOn) { p.glassOn = it } }
+        if (p.glassOn) {
+            row { SliderRow("Glass level", p.glass, hint = "How much of the background shows through") { p.glass = it } }
+            row { SliderRow("Frost level", p.frost, hint = "How blurred and milky the glass is") { p.frost = it } }
+        }
         row { SliderRow("Shine", p.shine, hint = "Light along the edges") { p.shine = it } }
+        row { SliderRow("Depth", p.depth, hint = "How thick and raised the glass looks") { p.depth = it } }
         row { SliderRow("Shadow", p.shadow) { p.shadow = it } }
     }
     Group("Border") {
         row { SliderRow("Thickness", p.border) { p.border = it } }
         if (p.border > 0) {
+            row { ChoiceRow("Style", listOf(0 to "Glass edge", 1 to "Solid line", 2 to "Glow"), p.borderStyle) { p.borderStyle = it } }
+            row { ChoiceRow("On", listOf(0 to "Every key", 1 to "Letter keys", 2 to "Coloured keys"), p.borderOn) { p.borderOn = it } }
             row { SliderRow("Strength", p.borderAlpha) { p.borderAlpha = it } }
-            row { ColourRow("Border colour", p.borderColor, true) { p.borderColor = it } }
+            row { ColourRow("Border colour", p.borderColor, true, if (p.borderStyle == 2) "Automatic uses the theme colour" else null) { p.borderColor = it } }
         }
     }
     Group("Colours") {
@@ -341,8 +352,11 @@ private fun KeysPage(p: Prefs) {
         row { ColourRow("Key colour", p.keyColor, true) { p.keyColor = it } }
         row { ColourRow("Letter colour", p.textColor, true) { p.textColor = it } }
     }
+    val fontPick = fontPicker(p)
     Group("Letters") {
-        row { ChoiceRow("Font", listOf("sans-serif-medium" to "Medium", "sans-serif" to "Regular", "sans-serif-light" to "Light", "sans-serif-black" to "Heavy", "sans-serif-condensed" to "Narrow", "serif" to "Serif", "monospace" to "Mono", "casual" to "Casual"), p.font) { p.font = it } }
+        row { ChoiceRow("Font", FONTS + ("own" to "My font"), p.font, "My font: any .ttf or .otf file on your phone") { if (it == "own") fontPick() else p.font = it } }
+        if (p.font == "own") row { LinkRow(Icons.Rounded.Image, "Choose another font file") { fontPick() } }
+        row { SwitchRow(null, "Bold", "Thicker letters in any font", p.fontBold) { p.fontBold = it } }
         row { SliderRow("Size", p.fontSize, 70..135) { p.fontSize = it } }
     }
 }
@@ -352,14 +366,14 @@ private fun SpacePage(p: Prefs) {
     val logo = picturePicker(512, true, { p.logoFile }) { p.logo = "picture"; p.touch() }
     val back = picturePicker(1200, false, { p.spaceFile }) { p.spaceFill = 3; p.touch() }
     Group("Logo") {
-        row { ChoiceRow(null, listOf("none" to "None") + PackIcons.logos + listOf("language" to "Language", "text" to "My text", "picture" to "My picture"), p.logo) { if (it == "picture" && !p.logoFile.exists()) logo() else p.logo = it } }
+        row { ChoiceRow(null, listOf("none" to "None", "google" to "G") + PackIcons.logos + listOf("language" to "Language", "text" to "My text", "picture" to "My picture"), p.logo) { if (it == "picture" && !p.logoFile.exists()) logo() else p.logo = it } }
         if (p.logo == "text") row {
             var t by remember { mutableStateOf(p.logoText) }
             OutlinedTextField(t, { t = it.take(24); p.logoText = t }, Modifier.fillMaxWidth().padding(14.dp), label = { Text("Text on the space bar") }, singleLine = true)
         }
         if (p.logo == "picture") row { LinkRow(Icons.Rounded.Image, "Choose another picture") { logo() } }
-        if (p.logo != "none" && p.logo != "language") row { SwitchRow(null, "Glass badge", "A small glass plate behind the logo", p.badge) { p.badge = it } }
-        if (p.logo != "none" && p.logo != "picture") row { ColourRow("Logo colour", p.logoColor, true) { p.logoColor = it } }
+        if (p.logo != "none" && p.logo != "language") row { SwitchRow(null, if (p.logo == "google") "Round plate" else "Glass badge", "A round plate with a border behind the logo", p.badge) { p.badge = it } }
+        if (p.logo != "none" && p.logo != "picture" && p.logo != "google") row { ColourRow("Logo colour", p.logoColor, true) { p.logoColor = it } }
     }
     Group("Background") {
         row { ChoiceRow(null, listOf(0 to "Like the keys", 1 to "Theme colour", 2 to "My own colour", 3 to "My picture"), p.spaceFill) { if (it == 3 && !p.spaceFile.exists()) back() else p.spaceFill = it } }
@@ -547,4 +561,37 @@ private fun AboutPage() {
         }
         row { LinkRow(Icons.Rounded.Code, "Project page") { web("https://github.com/${Updater.REPO}") } }
     }
+}
+
+/** Keyboard heights in steps, from extra short to extra tall. */
+private val HEIGHTS = listOf(80 to "Extra short", 88 to "Short", 96 to "Mid-short", 104 to "Normal", 112 to "Mid-tall", 120 to "Tall", 130 to "Extra tall")
+
+/** The phone's own font families. */
+private val FONTS = listOf(
+    "sans-serif-medium" to "Medium", "sans-serif" to "Regular", "sans-serif-light" to "Light", "sans-serif-thin" to "Thin", "sans-serif-black" to "Heavy",
+    "sans-serif-condensed" to "Narrow", "sans-serif-condensed-light" to "Narrow light", "sans-serif-smallcaps" to "Small caps", "serif" to "Serif",
+    "monospace" to "Mono", "serif-monospace" to "Typewriter", "casual" to "Casual", "cursive" to "Handwriting",
+)
+
+/** Lets the user pick a .ttf or .otf file, keeps a copy and switches to it. */
+@Composable
+private fun fontPicker(p: Prefs): () -> Unit {
+    val c = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    val tmp = File(p.fontFile.path + ".new")
+                    tmp.parentFile?.mkdirs()
+                    c.contentResolver.openInputStream(uri)!!.use { i -> tmp.outputStream().use { i.copyTo(it) } }
+                    // Only keep files Android can read as a font
+                    android.graphics.Typeface.Builder(tmp).build() ?: error("not a font")
+                    tmp.renameTo(p.fontFile)
+                }.getOrDefault(false)
+            }
+            if (ok) { p.font = "own"; p.touch() } else Toast.makeText(c, "Could not open that font", Toast.LENGTH_SHORT).show()
+        }
+    }
+    return { pick.launch(arrayOf("font/*", "application/x-font-ttf", "application/x-font-otf", "application/vnd.ms-opentype", "application/octet-stream")) }
 }

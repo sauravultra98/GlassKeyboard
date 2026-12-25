@@ -67,7 +67,13 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
     private val source = when (p.colorSource) { 1 -> wallpaperColor(context, dark) ?: pal.accent; 2 -> p.accent; else -> 0 }
     val accent: Int = if (source == 0) pal.accent else readable(source)
     val onAccent = if (ColorUtils.calculateContrast(Color.WHITE, accent) >= 2.7) Color.WHITE else 0xFF16181A.toInt()
-    private val t = if (source == 0) 0f else p.tint / 100f
+    private val t = if (source == 0 || p.accentOnly) 0f else p.tint / 100f
+    /** Monet's three accent families (Android 12+), for glows in the wallpaper's own colours. */
+    private val monet: List<Int>? = if (p.colorSource == 1 && p.monetStyle == 1 && !p.accentOnly && Build.VERSION.SDK_INT >= 31) runCatching {
+        val ids = if (dark) listOf(android.R.color.system_accent1_700, android.R.color.system_accent2_700, android.R.color.system_accent3_700)
+        else listOf(android.R.color.system_accent1_200, android.R.color.system_accent2_200, android.R.color.system_accent3_200)
+        ids.map { context.getColor(it) }
+    }.getOrNull() else null
     /** Colour the whole keyboard leans to when a wallpaper or own colour is picked. */
     private fun tint(c: Int, most: Float): Int {
         if (t == 0f) return c
@@ -80,13 +86,22 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
     }
     val top = if (black) Color.BLACK else tint(pal.top, 1f)
     val bottom = if (black) Color.BLACK else tint(pal.bottom, 1f)
-    private val glows = if (black) emptyList() else pal.glows.map { Glow(tint(it.color, .92f), it.x, it.y, it.r) }
+    private val glows = if (black) emptyList() else pal.glows.mapIndexed { i, g ->
+        val m = monet
+        if (m != null) Glow(ColorUtils.setAlphaComponent(m[i % 3], Color.alpha(g.color)), g.x, g.y, g.r) else Glow(tint(g.color, .92f), g.x, g.y, g.r)
+    }
 
     private val clear = p.glass / 100f
     private val milk = p.frost / 100f
-    private val keyBase = if (p.keyColor != 0) p.keyColor else if (dark) tint(if (black) 0xFF303030.toInt() else 0xFF3C3C3A.toInt(), .7f) else tint(0xFFFBFFFF.toInt(), .35f)
+    /** Pitch black keys: black, solid, no tint. Only their border shows where they are. */
+    val blackKeys = black && p.blackKeys
+    /** Keys that let nothing through: glass off, or black keys. */
+    private val opaque = !p.glassOn || blackKeys
+    private val keyBase = if (p.keyColor != 0) p.keyColor else if (blackKeys) Color.BLACK
+        else if (dark) tint(if (black) 0xFF303030.toInt() else 0xFF3C3C3A.toInt(), .7f) else tint(0xFFFBFFFF.toInt(), .35f)
     /** Glass level: how much of the background shows through. */
-    val keyFill: Int = ColorUtils.setAlphaComponent(keyBase, (255 * (if (dark) 1f - clear * .92f else 1f - clear * .95f)).toInt())
+    val keyFill: Int = if (opaque) ColorUtils.setAlphaComponent(keyBase, 255)
+        else ColorUtils.setAlphaComponent(keyBase, (255 * (if (dark) 1f - clear * .92f else 1f - clear * .95f)).toInt())
     private val haze = ColorUtils.setAlphaComponent(Color.WHITE, (255 * milk * (if (dark) .055f else .16f)).toInt())
     val text = if (p.textColor != 0) p.textColor else if (dark) 0xFFE9E9E8.toInt() else 0xFF1D2629.toInt()
     val text2 = ColorUtils.setAlphaComponent(text, if (dark) 170 else 190)
@@ -94,11 +109,16 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
     /** For bubbles and pop-ups, which must cover what is behind them. */
     val float: Int = ColorUtils.compositeColors(ColorUtils.setAlphaComponent(keyBase, if (dark) 235 else 245), top)
 
-    val font: Typeface = Typeface.create(p.font, Typeface.NORMAL)
+    val font: Typeface = run {
+        val base = if (p.font == "own") runCatching { Typeface.createFromFile(p.fontFile) }.getOrNull() ?: Typeface.DEFAULT else Typeface.create(p.font, Typeface.NORMAL)
+        if (p.fontBold) Typeface.create(base, Typeface.BOLD) else base
+    }
     val spec = p.special
     val shine = p.shine / 100f
-    private val borderW = p.border / 100f * 4f * density
+    /** Black keys always keep a thin border, or they would vanish into the black. */
+    private val borderW = maxOf(p.border / 100f * 4f * density, if (blackKeys) 1f * density else 0f)
     private val shadow = p.shadow / 100f
+    private val depth = p.depth / 100f
 
     fun accentFill() = when (spec) { 0 -> accent; 1 -> ColorUtils.setAlphaComponent(accent, if (dark) 90 else 70); else -> keyFill }
     fun accentText() = when (spec) { 0 -> onAccent; else -> ColorUtils.blendARGB(readable(accent), if (dark) Color.WHITE else Color.BLACK, if (dark) .5f else .2f) }
@@ -169,21 +189,26 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
 
-    /** One piece of glass. [color] null = the normal key fill. */
-    fun glass(c: Canvas, path: Path, r: RectF, color: Int? = null, pressed: Boolean = false, flat: Boolean = false) {
+    /** Whether a key of this kind gets the border, from "Border on". */
+    fun edgeFor(accentKey: Boolean) = when (p.borderOn) { 1 -> !accentKey; 2 -> accentKey; else -> true }
+
+    /** One piece of glass. [color] null = the normal key fill. [edge] false leaves the border off. */
+    fun glass(c: Canvas, path: Path, r: RectF, color: Int? = null, pressed: Boolean = false, flat: Boolean = false, edge: Boolean = true) {
         val solid = color != null && Color.alpha(color) > 250
+        // Black keys stay pure black: no light or gloss on them
+        val raised = if (flat || (blackKeys && color == null)) 0f else depth * (if (pressed) .4f else 1f)
         if (shadow > 0 && !flat) {
-            // Three faint, growing outlines: a soft shadow that also works in software drawing
+            // Three faint, growing outlines: a soft shadow that also works in software drawing. Depth lifts the key higher.
             line.shader = null
-            c.save(); c.translate(0f, 1.6f * density)
+            c.save(); c.translate(0f, (1.6f + 1.6f * raised) * density)
             for (i in 1..3) {
-                line.strokeWidth = i * 1.7f * density
-                line.color = ColorUtils.setAlphaComponent(if (dark) Color.BLACK else 0xFF6E7B86.toInt(), (shadow * (if (dark) 70 else 34)).toInt())
+                line.strokeWidth = i * (1.7f + .5f * raised) * density
+                line.color = ColorUtils.setAlphaComponent(if (dark) Color.BLACK else 0xFF6E7B86.toInt(), (shadow * (if (dark) 70 else 34) * (1f + .35f * raised)).toInt().coerceAtMost(255))
                 c.drawPath(path, line)
             }
             c.restore()
         }
-        if (!solid) {
+        if (!solid && !(opaque && color == null)) {
             fill.color = Color.BLACK; fill.alpha = 255
             fill.shader = frostShader
             c.drawPath(path, fill)
@@ -195,7 +220,27 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
         fill.color = color ?: keyFill
         c.drawPath(path, fill)
         if (pressed) { fill.color = if (dark) 0x33FFFFFF else 0x22000000; c.drawPath(path, fill) }
-        if (shine > 0) {
+        if (raised > 0) {
+            // Thick glass: light from above, a darker belly, and a gloss over the top half
+            c.save(); c.clipPath(path)
+            val hi = raised * (if (solid) .30f else if (dark) .16f else .42f)
+            val lo = raised * (if (solid) .22f else if (dark) .30f else .10f)
+            fill.shader = LinearGradient(0f, r.top, 0f, r.bottom, intArrayOf(white(hi), white(0f), shade(0f), shade(lo)), floatArrayOf(0f, .45f, .6f, 1f), Shader.TileMode.CLAMP)
+            c.drawRect(r, fill)
+            val g = RectF(r.left + r.width() * .08f, r.top + 1.5f * density, r.right - r.width() * .08f, r.top + r.height() * .5f)
+            fill.shader = LinearGradient(0f, g.top, 0f, g.bottom, white(raised * (if (dark && !solid) .10f else .28f)), white(0f), Shader.TileMode.CLAMP)
+            c.drawRoundRect(g, g.height() / 2, g.height() / 2, fill)
+            fill.shader = null
+            // A dark rim along the bottom edge, like the side of a thick key
+            line.shader = null
+            line.strokeWidth = 2.5f * density
+            line.color = shade(raised * (if (dark) .45f else .16f))
+            c.save(); c.clipRect(r.left, r.centerY(), r.right, r.bottom + 2 * density)
+            c.drawPath(path, line)
+            c.restore()
+            c.restore()
+        }
+        if (shine > 0 && !(blackKeys && color == null)) {
             // Light caught on the inside of the edge
             c.save(); c.clipPath(path)
             line.strokeWidth = 5f * density
@@ -204,15 +249,36 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
             c.drawPath(path, line)
             c.restore()
         }
-        if (borderW > 0) {
-            line.strokeWidth = borderW
+        if (borderW > 0 && edge) {
             val o = p.borderAlpha / 100f
-            if (p.borderColor != 0) { line.shader = null; line.color = ColorUtils.setAlphaComponent(p.borderColor, (255 * o).toInt()) }
-            else {
-                line.color = Color.BLACK
-                val k = (if (solid) .4f else 1f) * o
-                line.shader = if (dark) LinearGradient(0f, r.top, 0f, r.bottom, intArrayOf(white(.27f * k), white(.10f * k), white(.21f * k)), floatArrayOf(0f, .45f, 1f), Shader.TileMode.CLAMP)
-                else LinearGradient(0f, r.top, 0f, r.bottom, white(.95f * k), white(.7f * k), Shader.TileMode.CLAMP)
+            line.shader = null
+            when (p.borderStyle) {
+                1 -> {
+                    // A plain line in one colour
+                    line.strokeWidth = borderW
+                    line.color = ColorUtils.setAlphaComponent(if (p.borderColor != 0) p.borderColor else text, (255 * o * .8f).toInt())
+                }
+                2 -> {
+                    // Glow: a soft halo of colour outside the edge, with a bright line on top
+                    val col = if (p.borderColor != 0) p.borderColor else accentOnGlass
+                    for (i in 3 downTo 1) {
+                        line.strokeWidth = borderW + i * 2.4f * density
+                        line.color = ColorUtils.setAlphaComponent(col, (255 * o * .16f / i).toInt())
+                        c.drawPath(path, line)
+                    }
+                    line.strokeWidth = borderW
+                    line.color = ColorUtils.setAlphaComponent(col, (255 * o).toInt())
+                }
+                else -> {
+                    line.strokeWidth = borderW
+                    if (p.borderColor != 0) line.color = ColorUtils.setAlphaComponent(p.borderColor, (255 * o).toInt())
+                    else {
+                        line.color = Color.BLACK
+                        val k = (if (solid) .4f else 1f) * o * (if (dark) 1f + .7f * raised else 1f)
+                        line.shader = if (dark) LinearGradient(0f, r.top, 0f, r.bottom, intArrayOf(white(.27f * k), white(.10f * k), white(.21f * k)), floatArrayOf(0f, .45f, 1f), Shader.TileMode.CLAMP)
+                        else LinearGradient(0f, r.top, 0f, r.bottom, white(.95f * k), white(.7f * k), Shader.TileMode.CLAMP)
+                    }
+                }
             }
             c.drawPath(path, line)
             line.shader = null
@@ -220,6 +286,7 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
     }
 
     private fun white(a: Float) = ColorUtils.setAlphaComponent(Color.WHITE, (255 * a).toInt().coerceIn(0, 255))
+    private fun shade(a: Float) = ColorUtils.setAlphaComponent(Color.BLACK, (255 * a).toInt().coerceIn(0, 255))
 
     /** The outline of a key. [round] keys (?123, enter, space) stay fully round in the rounded shapes. */
     fun shape(r: RectF, round: Boolean = false, letter: Boolean = false): Path {

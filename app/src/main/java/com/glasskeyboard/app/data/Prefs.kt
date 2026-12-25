@@ -22,6 +22,8 @@ class Prefs private constructor(context: Context) {
     var colorSource by int("color_source", 0)       // 0 the theme's own, 1 wallpaper (Monet), 2 own colour
     var accent by int("accent", 0xFFD23355.toInt())
     var tint by int("tint", 40)                     // how strongly the colour fills the whole keyboard
+    var accentOnly by bool("accent_only", false)    // the picked colour goes on the coloured keys only
+    var monetStyle by int("monet_style", 0)         // 0 one colour, 1 the wallpaper's whole palette
     var pitchBlack by bool("pitch_black", false)
     var glow by int("glow", 100)
     var photo by bool("photo", false)
@@ -31,20 +33,26 @@ class Prefs private constructor(context: Context) {
     // Keys
     var shape by string("shape", "rounded")
     var roundness by int("roundness", 53)
+    var glassOn by bool("glass_on", true)           // off = solid keys, nothing shows through
+    var blackKeys by bool("black_keys", false)      // with pitch black: keys black too, no tint
     var glass by int("glass", 45)
     var frost by int("frost", 50)
     var shine by int("shine", 60)
     var border by int("border", 25)                 // width, 100 = 4 dp
     var borderColor by int("border_color", 0)       // 0 = automatic
     var borderAlpha by int("border_alpha", 100)
+    var borderStyle by int("border_style", 0)       // 0 glass edge, 1 solid line, 2 glow
+    var borderOn by int("border_on", 0)             // 0 every key, 1 letter keys, 2 coloured keys
     var shadow by int("shadow", 40)
+    var depth by int("depth", 60)                   // raised, thick glass
     var gap by int("gap", 50)
-    var height by int("height", 100)
+    var height by int("height", 104)
     var keyColor by int("key_color", 0)
     var textColor by int("text_color", 0)
     var special by int("special", 0)                // red keys: 0 filled, 1 tinted glass, 2 plain
     var font by string("font", "sans-serif-medium")
     var fontSize by int("font_size", 100)
+    var fontBold by bool("font_bold", false)
     var bottomSpace by int("bottom_space", 6)
 
     // Space bar
@@ -91,14 +99,15 @@ class Prefs private constructor(context: Context) {
     val photoFile get() = File(dir, "background.jpg")
     val logoFile get() = File(dir, "logo.png")
     val spaceFile get() = File(dir, "space.jpg")
+    val fontFile get() = File(dir, "font.ttf")
 
     /** For changes that are not a value here, like a new picture in the same file. */
     fun touch() { _version.value++ }
 
     fun resetLook() {
         sp.edit().apply {
-            listOf("preset", "color_source", "accent", "tint", "pitch_black", "glow", "photo", "photo_dim", "photo_blur", "shape", "roundness", "glass", "frost",
-                "shine", "border", "border_color", "border_alpha", "shadow", "gap", "height", "key_color", "text_color", "special", "font", "font_size", "bottom_space",
+            listOf("preset", "color_source", "accent", "tint", "accent_only", "monet_style", "pitch_black", "glow", "photo", "photo_dim", "photo_blur", "shape", "roundness", "glass_on", "black_keys", "glass", "frost",
+                "shine", "border", "border_color", "border_alpha", "border_style", "border_on", "shadow", "depth", "gap", "height", "key_color", "text_color", "special", "font", "font_size", "font_bold", "bottom_space",
                 "logo", "logo_text", "logo_color", "badge", "space_fill", "space_color", "icons").forEach { remove(it) }
         }.apply()
         touch()
