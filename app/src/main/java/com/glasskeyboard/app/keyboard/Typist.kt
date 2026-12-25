@@ -139,8 +139,10 @@ class Typist(
                 after()
                 return@batch
             }
-            autoSpace = false
-            put(s, false)
+            // A space after . , ! ? when asked for; not inside numbers like 3.5
+            val spaced = prefs.punctSpace && predictive && s in ENDS && before(1).let { it.isEmpty() || !it[0].isDigit() }
+            put(if (spaced) "$s " else s, false)
+            autoSpace = spaced
             if (s != "'" && s != "-") prev = null
         }
         after()
@@ -270,6 +272,24 @@ class Typist(
         return true
     }
 
+    @Volatile private var previewing = false
+
+    /** The swipe so far: its best word goes in the bar, nothing is written yet. */
+    fun preview(xs: FloatArray, ys: FloatArray) {
+        val s = suggester ?: return
+        if (!swipeable || previewing) return
+        previewing = true
+        val n = ++round
+        val p = if (composing.isNotEmpty() && !swiped) composing.toString() else prev
+        val c = when { !lang.cased || shift == 0 -> Caps.NONE; shift == 2 -> Caps.ALL; else -> Caps.FIRST }
+        val l = lang
+        background.execute {
+            val words = runCatching { s.swipe(xs, ys, p, learning) }.getOrDefault(emptyList())
+            previewing = false
+            if (words.isNotEmpty()) main.execute { if (n == round) { suggestions = Suggestions("", words.take(3).map { c.apply(it, l) }); onChange() } }
+        }
+    }
+
     /** Emoji and pasted text: ends the word without correcting it. */
     fun insert(s: String) = batch {
         undo = null
@@ -312,6 +332,7 @@ class Typist(
             after()
             return@batch
         }
+        var known: String? = null
         when {
             composing.isNotEmpty() -> {
                 if (swiped) composing.setLength(0) else composing.setLength(composing.length - Character.charCount(composing.codePointBefore(composing.length)))
@@ -323,10 +344,10 @@ class Typist(
             else -> {
                 val t = before(40)
                 if (t.isEmpty()) key(KeyEvent.KEYCODE_DEL)
-                else { cut(ic, lastPiece(t)); resume(ic) }
+                else { val n = lastPiece(t); cut(ic, n); known = t.dropLast(n); resume(ic, known) }
             }
         }
-        if (composing.isEmpty()) readPrev()
+        if (composing.isEmpty()) readPrev(known)
         after()
     }
 
@@ -344,6 +365,9 @@ class Typist(
             while (i > 0 && (lang.isWordChar(t[i - 1]) || t[i - 1].isDigit())) i--
             if (i == end && i > 0) i -= lastPiece(t.substring(0, i))
             if (t.isEmpty()) key(KeyEvent.KEYCODE_DEL) else cut(ic, t.length - i)
+            readPrev(t.substring(0, i))
+            after()
+            return@batch
         }
         readPrev()
         after()
@@ -360,9 +384,9 @@ class Typist(
     }
 
     /** After deleting back into a word, pick it up again so it gets suggestions. */
-    private fun resume(ic: InputConnection) {
+    private fun resume(ic: InputConnection, rest: String) {
         if (!predictive || cursor < 0) return
-        val w = before(40).takeLastWhile { lang.isWordChar(it) }.trimStart('\'')
+        val w = rest.takeLastWhile { lang.isWordChar(it) }.trimStart('\'')
         if (w.isEmpty() || w.length >= 39 || w.length > cursor) return
         val next = ic.getTextAfterCursor(1, 0)
         if (!next.isNullOrEmpty() && lang.isWordChar(next[0])) return
@@ -440,10 +464,10 @@ class Typist(
 
     private fun before(n: Int): String = connection()?.getTextBeforeCursor(n, 0)?.toString() ?: ""
 
-    private fun readPrev() {
+    private fun readPrev(known: String? = null) {
         prev = null
         if (!predictive) return
-        val t = before(60)
+        val t = known ?: before(60)
         val s = t.trimEnd(' ')
         if (s.length < t.length) prev = s.takeLastWhile { lang.isWordChar(it) }.ifEmpty { null }
     }
@@ -479,7 +503,7 @@ class Typist(
         }
         val typed = composing.toString()
         val p = prev
-        val quiet = typed.isEmpty() && p == null && before(1).isEmpty()
+        val quiet = typed.isEmpty() && (!prefs.nextWords || p == null && before(1).isEmpty())
         val up = typed.isEmpty() && shift == 1 && lang.cased
         val l = lang
         background.execute {

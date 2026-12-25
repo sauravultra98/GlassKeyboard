@@ -81,6 +81,7 @@ class Prefs private constructor(context: Context) {
     var barMic by bool("bar_mic", true)             // the microphone at the right end
     var barStyle by int("bar_style", 0)             // 0 flat like Gboard, 1 a glass bar
     var barButtons by int("bar_buttons", 1)         // backgrounds behind bar icons: 0 none, 1 the two ends, 2 every button, 3 only the middle ones
+    var barFillCentre by int("bar_fill_centre", 3)  // the same for the buttons between them
     var barFill by int("bar_fill", 0)               // 0 glass, 1 theme colour, 2 outline, 3 soft tint, 4 tinted with the theme colour
 
     // Layout
@@ -97,6 +98,10 @@ class Prefs private constructor(context: Context) {
     var autoCorrect by bool("autocorrect", true)
     var autoCaps by bool("autocaps", true)
     var doubleSpace by bool("double_space", true)
+    var nextWords by bool("next_words", true)     // words to follow, before a letter is typed
+    var punctSpace by bool("punct_space", false)  // a space comes by itself after . , ! ? and the like
+    var spaceCursor by bool("space_cursor", true) // slide on the space bar to move the cursor
+    var deleteSwipe by bool("delete_swipe", true) // slide left from delete to delete words
     var swipe by bool("swipe", true)
     var trail by bool("trail", true)
     var learn by bool("learn", true)
@@ -131,7 +136,7 @@ class Prefs private constructor(context: Context) {
 
     fun resetLook() {
         sp.edit().apply {
-            listOf("preset", "color_source", "accent", "accent_sat", "bar_buttons", "bar_fill", "tint", "accent_only", "monet_style", "monet_tint", "monet_level", "monet_accent", "pitch_black", "glow", "photo", "photo_dim", "photo_blur", "plain", "plain_light", "plain_dark", "key_dark", "key_light", "round_accent", "badge_style", "icon_size", "shape", "roundness", "glass_on", "black_keys", "glass", "frost",
+            listOf("preset", "color_source", "accent", "accent_sat", "bar_buttons", "bar_fill", "bar_fill_centre", "tint", "accent_only", "monet_style", "monet_tint", "monet_level", "monet_accent", "pitch_black", "glow", "photo", "photo_dim", "photo_blur", "plain", "plain_light", "plain_dark", "key_dark", "key_light", "round_accent", "badge_style", "icon_size", "shape", "roundness", "glass_on", "black_keys", "glass", "frost",
                 "shine", "border", "border_color", "border_alpha", "border_style", "border_on", "shadow", "depth", "gap", "height", "key_color", "text_color", "special", "font", "font_size", "font_bold", "bottom_space",
                 "logo", "logo_text", "logo_color", "badge", "space_fill", "space_color", "icons").forEach { remove(it) }
         }.apply()

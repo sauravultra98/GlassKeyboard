@@ -298,6 +298,7 @@ class GlassKeyboardService : InputMethodService(), Actions, PanelHost {
     override fun lockShift() = typist.lockShift()
     override fun arrow(d: Int) = typist.arrow(d)
     override fun swipe(xs: FloatArray, ys: FloatArray) { typist.swipe(xs, ys) }
+    override fun preview(xs: FloatArray, ys: FloatArray) = typist.preview(xs, ys)
     override fun pick(i: Int) {
         val q = search ?: return typist.pick(i)
         val e = (if (q.isEmpty()) recent() else Emoji.search(this, q.toString(), 6)).getOrNull(i) ?: return
