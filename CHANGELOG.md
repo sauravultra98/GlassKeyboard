@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.10.0
+
+- **Day and night themes**: save the whole look as a day theme and a night theme; the keyboard changes between them when your phone turns light or dark (Settings → Theme → Day and night)
+- **Key popup like Gboard**: a rounded box in the key's colour just above the key
+- **Glass and 3D for light or dark only**: choose Light and dark, Light only or Dark only for each
+- **Switching between light and dark no longer cuts off the bottom of the keyboard**
+
 ## v1.9.0
 
 - **Key darkness works with pitch black**: the slider now has its full range on a black background, and black keys get their own darkness slider
