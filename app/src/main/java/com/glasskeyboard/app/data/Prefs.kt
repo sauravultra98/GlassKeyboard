@@ -33,6 +33,8 @@ class Prefs private constructor(context: Context) {
     // Keys
     var shape by string("shape", "rounded")
     var roundness by int("roundness", 53)
+    var glassOn by bool("glass_on", true)           // off = solid keys, nothing shows through
+    var blackKeys by bool("black_keys", false)      // with pitch black: keys black too, no tint
     var glass by int("glass", 45)
     var frost by int("frost", 50)
     var shine by int("shine", 60)
@@ -50,6 +52,7 @@ class Prefs private constructor(context: Context) {
     var special by int("special", 0)                // red keys: 0 filled, 1 tinted glass, 2 plain
     var font by string("font", "sans-serif-medium")
     var fontSize by int("font_size", 100)
+    var fontBold by bool("font_bold", false)
     var bottomSpace by int("bottom_space", 6)
 
     // Space bar
@@ -96,14 +99,15 @@ class Prefs private constructor(context: Context) {
     val photoFile get() = File(dir, "background.jpg")
     val logoFile get() = File(dir, "logo.png")
     val spaceFile get() = File(dir, "space.jpg")
+    val fontFile get() = File(dir, "font.ttf")
 
     /** For changes that are not a value here, like a new picture in the same file. */
     fun touch() { _version.value++ }
 
     fun resetLook() {
         sp.edit().apply {
-            listOf("preset", "color_source", "accent", "tint", "accent_only", "monet_style", "pitch_black", "glow", "photo", "photo_dim", "photo_blur", "shape", "roundness", "glass", "frost",
-                "shine", "border", "border_color", "border_alpha", "border_style", "border_on", "shadow", "depth", "gap", "height", "key_color", "text_color", "special", "font", "font_size", "bottom_space",
+            listOf("preset", "color_source", "accent", "tint", "accent_only", "monet_style", "pitch_black", "glow", "photo", "photo_dim", "photo_blur", "shape", "roundness", "glass_on", "black_keys", "glass", "frost",
+                "shine", "border", "border_color", "border_alpha", "border_style", "border_on", "shadow", "depth", "gap", "height", "key_color", "text_color", "special", "font", "font_size", "font_bold", "bottom_space",
                 "logo", "logo_text", "logo_color", "badge", "space_fill", "space_color", "icons").forEach { remove(it) }
         }.apply()
         touch()

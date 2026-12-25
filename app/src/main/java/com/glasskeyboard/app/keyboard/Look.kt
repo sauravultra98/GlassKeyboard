@@ -93,9 +93,15 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
 
     private val clear = p.glass / 100f
     private val milk = p.frost / 100f
-    private val keyBase = if (p.keyColor != 0) p.keyColor else if (dark) tint(if (black) 0xFF303030.toInt() else 0xFF3C3C3A.toInt(), .7f) else tint(0xFFFBFFFF.toInt(), .35f)
+    /** Pitch black keys: black, solid, no tint. Only their border shows where they are. */
+    val blackKeys = black && p.blackKeys
+    /** Keys that let nothing through: glass off, or black keys. */
+    private val opaque = !p.glassOn || blackKeys
+    private val keyBase = if (p.keyColor != 0) p.keyColor else if (blackKeys) Color.BLACK
+        else if (dark) tint(if (black) 0xFF303030.toInt() else 0xFF3C3C3A.toInt(), .7f) else tint(0xFFFBFFFF.toInt(), .35f)
     /** Glass level: how much of the background shows through. */
-    val keyFill: Int = ColorUtils.setAlphaComponent(keyBase, (255 * (if (dark) 1f - clear * .92f else 1f - clear * .95f)).toInt())
+    val keyFill: Int = if (opaque) ColorUtils.setAlphaComponent(keyBase, 255)
+        else ColorUtils.setAlphaComponent(keyBase, (255 * (if (dark) 1f - clear * .92f else 1f - clear * .95f)).toInt())
     private val haze = ColorUtils.setAlphaComponent(Color.WHITE, (255 * milk * (if (dark) .055f else .16f)).toInt())
     val text = if (p.textColor != 0) p.textColor else if (dark) 0xFFE9E9E8.toInt() else 0xFF1D2629.toInt()
     val text2 = ColorUtils.setAlphaComponent(text, if (dark) 170 else 190)
@@ -103,10 +109,14 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
     /** For bubbles and pop-ups, which must cover what is behind them. */
     val float: Int = ColorUtils.compositeColors(ColorUtils.setAlphaComponent(keyBase, if (dark) 235 else 245), top)
 
-    val font: Typeface = Typeface.create(p.font, Typeface.NORMAL)
+    val font: Typeface = run {
+        val base = if (p.font == "own") runCatching { Typeface.createFromFile(p.fontFile) }.getOrNull() ?: Typeface.DEFAULT else Typeface.create(p.font, Typeface.NORMAL)
+        if (p.fontBold) Typeface.create(base, Typeface.BOLD) else base
+    }
     val spec = p.special
     val shine = p.shine / 100f
-    private val borderW = p.border / 100f * 4f * density
+    /** Black keys always keep a thin border, or they would vanish into the black. */
+    private val borderW = maxOf(p.border / 100f * 4f * density, if (blackKeys) 1f * density else 0f)
     private val shadow = p.shadow / 100f
     private val depth = p.depth / 100f
 
@@ -185,7 +195,8 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
     /** One piece of glass. [color] null = the normal key fill. [edge] false leaves the border off. */
     fun glass(c: Canvas, path: Path, r: RectF, color: Int? = null, pressed: Boolean = false, flat: Boolean = false, edge: Boolean = true) {
         val solid = color != null && Color.alpha(color) > 250
-        val raised = if (flat) 0f else depth * (if (pressed) .4f else 1f)
+        // Black keys stay pure black: no light or gloss on them
+        val raised = if (flat || (blackKeys && color == null)) 0f else depth * (if (pressed) .4f else 1f)
         if (shadow > 0 && !flat) {
             // Three faint, growing outlines: a soft shadow that also works in software drawing. Depth lifts the key higher.
             line.shader = null
@@ -197,7 +208,7 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
             }
             c.restore()
         }
-        if (!solid) {
+        if (!solid && !(opaque && color == null)) {
             fill.color = Color.BLACK; fill.alpha = 255
             fill.shader = frostShader
             c.drawPath(path, fill)
@@ -229,7 +240,7 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
             c.restore()
             c.restore()
         }
-        if (shine > 0) {
+        if (shine > 0 && !(blackKeys && color == null)) {
             // Light caught on the inside of the edge
             c.save(); c.clipPath(path)
             line.strokeWidth = 5f * density

@@ -11,7 +11,7 @@ import androidx.core.graphics.PathParser
 object Icons {
     class Icon(val x: Float, val y: Float, val size: Float, val layers: List<Pair<Float, Path>>)
 
-    val packs = listOf("glass" to "Glass", "plump" to "Plump", "duo" to "Two-tone", "solid" to "Solid", "line" to "Thin line", "sharp" to "Sharp")
+    val packs = listOf("glass" to "Glass", "plump" to "Plump", "plumpy" to "Plumpy", "duo" to "Two-tone", "solid" to "Solid", "line" to "Thin line", "sharp" to "Sharp")
     val logos = listOf("star" to "Star", "symbol" to "Heart", "nature" to "Paw", "smile" to "Smiley", "globe" to "Globe", "sport" to "Ball", "food" to "Food", "mic" to "Microphone")
 
     private var lines: Map<String, String>? = null

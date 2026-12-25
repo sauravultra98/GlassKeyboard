@@ -197,6 +197,9 @@ class KeyboardTest {
         look("solid_letters_deep", false) { border = 40; borderStyle = 1; borderOn = 1; depth = 100 }
         look("flat", false) { depth = 0 }
         look("accent_only", false) { colorSource = 2; accent = 0xFF1467C8.toInt(); accentOnly = true }
+        look("black_keys", true) { pitchBlack = true; blackKeys = true; border = 30; icons = "plumpy" }
+        look("glass_off_plumpy", false) { glassOn = false; icons = "plumpy"; logo = "smile" }
+        look("plumpy_dark_bold", true) { icons = "plumpy"; fontBold = true; font = "sans-serif-condensed" }
         // A photo behind the glass
         val photo = Bitmap.createBitmap(900, 900, Bitmap.Config.ARGB_8888)
         val paint = android.graphics.Paint()

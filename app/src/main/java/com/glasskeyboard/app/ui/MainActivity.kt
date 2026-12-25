@@ -282,6 +282,7 @@ private fun ThemePage(p: Prefs) {
     Group("Mode") {
         row { ChoiceRow(null, listOf(0 to "Follow phone", 1 to "Light", 2 to "Dark"), p.mode) { p.mode = it } }
         row { SwitchRow(null, "Pitch black in dark", "A fully black background, best on OLED screens", p.pitchBlack) { p.pitchBlack = it } }
+        if (p.pitchBlack) row { SwitchRow(null, "Black keys", "Keys black too, with no tint. Their border shows where they are (Keys → Border)", p.blackKeys) { p.blackKeys = it } }
     }
     Group("Background") {
         row {
@@ -328,8 +329,11 @@ private fun KeysPage(p: Prefs) {
         row { SliderRow("Space under the keyboard", p.bottomSpace, 0..60, unit = " dp") { p.bottomSpace = it } }
     }
     Group("Glass") {
-        row { SliderRow("Glass level", p.glass, hint = "How much of the background shows through") { p.glass = it } }
-        row { SliderRow("Frost level", p.frost, hint = "How blurred and milky the glass is") { p.frost = it } }
+        row { SwitchRow(null, "Glass effect", "Off makes the keys solid, with nothing showing through", p.glassOn) { p.glassOn = it } }
+        if (p.glassOn) {
+            row { SliderRow("Glass level", p.glass, hint = "How much of the background shows through") { p.glass = it } }
+            row { SliderRow("Frost level", p.frost, hint = "How blurred and milky the glass is") { p.frost = it } }
+        }
         row { SliderRow("Shine", p.shine, hint = "Light along the edges") { p.shine = it } }
         row { SliderRow("Depth", p.depth, hint = "How thick and raised the glass looks") { p.depth = it } }
         row { SliderRow("Shadow", p.shadow) { p.shadow = it } }
@@ -348,8 +352,11 @@ private fun KeysPage(p: Prefs) {
         row { ColourRow("Key colour", p.keyColor, true) { p.keyColor = it } }
         row { ColourRow("Letter colour", p.textColor, true) { p.textColor = it } }
     }
+    val fontPick = fontPicker(p)
     Group("Letters") {
-        row { ChoiceRow("Font", listOf("sans-serif-medium" to "Medium", "sans-serif" to "Regular", "sans-serif-light" to "Light", "sans-serif-black" to "Heavy", "sans-serif-condensed" to "Narrow", "serif" to "Serif", "monospace" to "Mono", "casual" to "Casual"), p.font) { p.font = it } }
+        row { ChoiceRow("Font", FONTS + ("own" to "My font"), p.font, "My font: any .ttf or .otf file on your phone") { if (it == "own") fontPick() else p.font = it } }
+        if (p.font == "own") row { LinkRow(Icons.Rounded.Image, "Choose another font file") { fontPick() } }
+        row { SwitchRow(null, "Bold", "Thicker letters in any font", p.fontBold) { p.fontBold = it } }
         row { SliderRow("Size", p.fontSize, 70..135) { p.fontSize = it } }
     }
 }
@@ -558,3 +565,33 @@ private fun AboutPage() {
 
 /** Keyboard heights in steps, from extra short to extra tall. */
 private val HEIGHTS = listOf(80 to "Extra short", 88 to "Short", 96 to "Mid-short", 104 to "Normal", 112 to "Mid-tall", 120 to "Tall", 130 to "Extra tall")
+
+/** The phone's own font families. */
+private val FONTS = listOf(
+    "sans-serif-medium" to "Medium", "sans-serif" to "Regular", "sans-serif-light" to "Light", "sans-serif-thin" to "Thin", "sans-serif-black" to "Heavy",
+    "sans-serif-condensed" to "Narrow", "sans-serif-condensed-light" to "Narrow light", "sans-serif-smallcaps" to "Small caps", "serif" to "Serif",
+    "monospace" to "Mono", "serif-monospace" to "Typewriter", "casual" to "Casual", "cursive" to "Handwriting",
+)
+
+/** Lets the user pick a .ttf or .otf file, keeps a copy and switches to it. */
+@Composable
+private fun fontPicker(p: Prefs): () -> Unit {
+    val c = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    val tmp = File(p.fontFile.path + ".new")
+                    tmp.parentFile?.mkdirs()
+                    c.contentResolver.openInputStream(uri)!!.use { i -> tmp.outputStream().use { i.copyTo(it) } }
+                    // Only keep files Android can read as a font
+                    android.graphics.Typeface.Builder(tmp).build() ?: error("not a font")
+                    tmp.renameTo(p.fontFile)
+                }.getOrDefault(false)
+            }
+            if (ok) { p.font = "own"; p.touch() } else Toast.makeText(c, "Could not open that font", Toast.LENGTH_SHORT).show()
+        }
+    }
+    return { pick.launch(arrayOf("font/*", "application/x-font-ttf", "application/x-font-otf", "application/vnd.ms-opentype", "application/octet-stream")) }
+}
