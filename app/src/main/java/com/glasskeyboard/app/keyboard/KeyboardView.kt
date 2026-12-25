@@ -281,10 +281,8 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
             // The word that space will write sits in the middle
             words.take(3).forEachIndexed { i, s -> l.add(Item(at(r.left + h + w * MIDDLE[i], w), "word", text = s, word = i)) }
         } else {
-            // The buttons the user picked, at most five; the language button joins when there is room
+            // The buttons the user picked, at most five
             val tools = ArrayList(p.tools.split(",").filter { it in Toolbar.icons }.distinct().take(Toolbar.MAX))
-            if (languageCount > 1 && "language" !in tools && tools.size < Toolbar.MAX) tools.add(minOf(3, tools.size), "language")
-            if (languageCount <= 1) tools.remove("language")
             // The grid and the microphone can be taken off too; the others then share their room
             val grid = if (p.barGrid) h else 0f
             val mic = if (p.barMic) h else 0f
@@ -292,8 +290,7 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
             if (p.barMic) l.add(Item(at(r.right - h, h), "mic", "mic"))
             val w = (r.width() - grid - mic) / tools.size.coerceAtLeast(1)
             tools.forEachIndexed { i, s ->
-                val name = s == "language"
-                l.add(Item(at(r.left + grid + w * i, w), s, if (name) null else Toolbar.icons[s], if (name) lang.short else null))
+                l.add(Item(at(r.left + grid + w * i, w), s, Toolbar.icons[s]))
             }
         }
         bar = l
@@ -499,7 +496,19 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
             val cx = r.centerX(); val cy = r.centerY()
             // The ends sit in round buttons; the back arrow before the words is filled with the theme colour, like Gboard
             val back = it.act == "tools" && p.barStyle == 0
-            if (it.act in ENDS) { val q = RectF(cx - h / 2 + 3 * u, cy - h / 2 + 3 * u, cx + h / 2 - 3 * u, cy + h / 2 - 3 * u); look.glass(c, look.pill(q), q, if (back) look.accent else null, flat = true) }
+            val end = it.act in ENDS
+            val filled = if (end) p.barButtons >= 1 || back else p.barButtons == 2 && it.word < 0 && it.icon != null
+            val onColour = filled && (back || p.barFill == 1)
+            if (filled) {
+                val d = minOf(h, r.width()) / 2 - 3 * u
+                val q = RectF(cx - d, cy - d, cx + d, cy + d)
+                when {
+                    onColour -> look.glass(c, look.pill(q), q, look.accent, flat = true)
+                    p.barFill == 2 -> { ink.style = Paint.Style.STROKE; ink.strokeWidth = 1.3f * u; ink.color = ColorUtils.setAlphaComponent(look.text, 110); c.drawCircle(cx, cy, d - .7f * u, ink); ink.style = Paint.Style.FILL }
+                    p.barFill == 3 -> { ink.color = ColorUtils.setAlphaComponent(look.text, if (look.dark) 34 else 22); c.drawCircle(cx, cy, d, ink) }
+                    else -> look.glass(c, look.pill(q), q, null, flat = true)
+                }
+            }
             if (it === pressedItem) { ink.color = if (look.dark) 0x26FFFFFF else 0x16000000; c.drawRoundRect(r.left, r.top + 2 * u, r.right, r.bottom - 2 * u, h / 2, h / 2, ink) }
             when {
                 it.word >= 0 && search != null -> drawText(c, it.text!!, cx, cy, 22 * u, look.text, r.width())
@@ -508,12 +517,7 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
                     if (words.size > 1 && it.word == 0) for (x in listOf(r.left, r.right)) { ink.color = line; c.drawRect(x - .5f * u, r.top + h * .27f, x + .5f * u, r.bottom - h * .27f, ink) }
                 }
                 it.act == "none" -> drawText(c, it.text!!.ifEmpty { "Search emoji" }, r.left + 6 * u, cy, 15 * u, if (it.text.isEmpty()) look.text2 else look.text, r.width() - 10 * u, left = true)
-                it.text != null -> {
-                    ink.color = look.text; ink.style = Paint.Style.STROKE; ink.strokeWidth = 1.6f * u
-                    c.drawRoundRect(cx - 15 * u, cy - 10.5f * u, cx + 15 * u, cy + 10.5f * u, 6 * u, 6 * u, ink)
-                    drawText(c, it.text, cx, cy, 12 * u, look.text, 24 * u, bold = true)
-                }
-                it.icon != null -> drawIcon(c, it.icon, cx, cy, (if (it.icon == "gif") 26 else 18) * u * p.iconSize / 100f, if (back) look.onAccent else look.text)
+                it.icon != null -> drawIcon(c, it.icon, cx, cy, (if (it.icon == "gif") 26 else 18) * u * p.iconSize / 100f, if (onColour) look.onAccent else look.text)
             }
             if (dot && it.act == "gear") { ink.color = look.accent; c.drawCircle(cx + 10 * u, cy - 9 * u, 3.5f * u, ink) }
         }
@@ -845,12 +849,12 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
 object Toolbar {
     const val MAX = 5
     val icons = linkedMapOf(
-        "clip" to "clip", "sticker" to "sticker", "gear" to "gear", "palette" to "palette", "language" to "globe",
+        "clip" to "clip", "sticker" to "sticker", "gear" to "gear", "palette" to "palette",
         "emoji" to "smile", "translate" to "translate", "edit" to "edit", "undo" to "undo", "redo" to "redo",
         "one" to "hand", "numbers" to "numbers", "dark" to "moon", "resize" to "height",
     )
     val names = mapOf(
-        "clip" to "Clipboard", "sticker" to "Stickers", "gear" to "Settings", "palette" to "Themes", "language" to "Language",
+        "clip" to "Clipboard", "sticker" to "Stickers", "gear" to "Settings", "palette" to "Themes",
         "emoji" to "Emoji", "translate" to "Translate", "edit" to "Edit text", "undo" to "Undo", "redo" to "Redo",
         "one" to "One hand", "numbers" to "Number row", "dark" to "Dark mode", "resize" to "Resize",
     )
