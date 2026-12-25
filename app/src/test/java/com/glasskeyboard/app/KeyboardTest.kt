@@ -191,6 +191,12 @@ class KeyboardTest {
         look("own_colour", false) { colorSource = 2; accent = 0xFF7C4DE0.toInt(); tint = 100; shape = "circle"; logo = "language"; icons = "duo" }
         look("clear_cut", true) { preset = "aurora"; glass = 95; frost = 0; shape = "cut"; borderColor = 0xFF12897F.toInt(); special = 1; spaceFill = 1; icons = "line" }
         look("one_hand", false) { oneHand = 1; numberRow = false; height = 85 }
+        look("g_plate", false) { logo = "google" }
+        look("g_plate_dark", true) { logo = "google" }
+        look("g_plain_glow_dark", true) { logo = "google"; badge = false; border = 40; borderStyle = 2 }
+        look("solid_letters_deep", false) { border = 40; borderStyle = 1; borderOn = 1; depth = 100 }
+        look("flat", false) { depth = 0 }
+        look("accent_only", false) { colorSource = 2; accent = 0xFF1467C8.toInt(); accentOnly = true }
         // A photo behind the glass
         val photo = Bitmap.createBitmap(900, 900, Bitmap.Config.ARGB_8888)
         val paint = android.graphics.Paint()

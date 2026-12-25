@@ -97,6 +97,12 @@ jobs:
           name: test-reports
           path: app/build/reports/tests/
 
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-pictures
+          path: build/shots/
+
       - name: Publish GitHub Release
         if: steps.sign.outputs.release == 'true' && steps.sign.outputs.signed == 'true'
         env:
