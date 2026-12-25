@@ -128,7 +128,7 @@ fun SwitchRow(icon: ImageVector?, title: String, hint: String? = null, on: Boole
 
 /** A slider with its value; saves while moving, so the preview follows. */
 @Composable
-fun SliderRow(title: String, value: Int, range: IntRange = 0..100, hint: String? = null, unit: String = "%", change: (Int) -> Unit) {
+fun SliderRow(title: String, value: Int, range: IntRange = 0..100, hint: String? = null, unit: String = "%", format: ((Int) -> String)? = null, change: (Int) -> Unit) {
     var v by remember(value) { mutableFloatStateOf(value.toFloat()) }
     Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 11.dp, bottom = 2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -136,7 +136,7 @@ fun SliderRow(title: String, value: Int, range: IntRange = 0..100, hint: String?
                 Text(title, style = MaterialTheme.typography.bodyLarge)
                 if (hint != null) Text(hint, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
-            Text("${v.toInt()}$unit", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
+            Text(format?.invoke(v.toInt()) ?: "${v.toInt()}$unit", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
         }
         Slider(v, { v = it; change(it.toInt()) }, valueRange = range.first.toFloat()..range.last.toFloat())
     }

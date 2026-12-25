@@ -225,6 +225,8 @@ class KeyboardTest {
         look("light_grey_keys", false) { keyLight = 60; border = 8; icons = "plumpy" }
         look("plumpy_light_no_ends", false) { icons = "plumpy"; barGrid = false; barMic = false; border = -100 }
         look("plumpy_dark", true) { icons = "plumpy" }
+        look("plumpy_light", false) { icons = "plumpy" }
+        look("glass_bar_thin_border", false) { barStyle = 1; border = 6; accentSat = 40 }
         look("popup", false) {}; v.find("g")!!.let { (x, y) -> touch(MotionEvent.ACTION_DOWN, x, y); shot("look_popup_g"); touch(MotionEvent.ACTION_UP, x, y) }
         look("resize", false) {}; v.startResize(); lay(v); shot("look_resize_mode"); v.stopResize()
         // A photo behind the glass

@@ -21,6 +21,7 @@ class Prefs private constructor(context: Context) {
     var preset by string("preset", "glass")
     var colorSource by int("color_source", 0)       // 0 the theme's own, 1 wallpaper (Monet), 2 own colour
     var accent by int("accent", 0xFFD23355.toInt())
+    var accentSat by int("accent_sat", 100)         // saturation of the coloured keys, 100 = as picked
     var tint by int("tint", 40)                     // how strongly the colour fills the whole keyboard
     var accentOnly by bool("accent_only", false)    // the picked colour goes on the coloured keys only
     var monetStyle by int("monet_style", 0)         // 0 one colour, 1 the wallpaper's whole palette
@@ -72,9 +73,10 @@ class Prefs private constructor(context: Context) {
 
     var icons by string("icons", "glass")
     var iconSize by int("icon_size", 100)
-    var tools by string("tools", "clip,sticker,gif,gear,palette")   // up to five, between the grid and the microphone
+    var tools by string("tools", "clip,sticker,translate,gear,palette")   // up to five, between the grid and the microphone
     var barGrid by bool("bar_grid", true)           // the grid button at the left end of the top bar
     var barMic by bool("bar_mic", true)             // the microphone at the right end
+    var barStyle by int("bar_style", 0)             // 0 flat like Gboard, 1 a glass bar
 
     // Layout
     var languages by string("languages", "en")
@@ -124,7 +126,7 @@ class Prefs private constructor(context: Context) {
 
     fun resetLook() {
         sp.edit().apply {
-            listOf("preset", "color_source", "accent", "tint", "accent_only", "monet_style", "pitch_black", "glow", "photo", "photo_dim", "photo_blur", "plain", "plain_light", "plain_dark", "key_dark", "key_light", "round_accent", "badge_style", "icon_size", "shape", "roundness", "glass_on", "black_keys", "glass", "frost",
+            listOf("preset", "color_source", "accent", "accent_sat", "tint", "accent_only", "monet_style", "pitch_black", "glow", "photo", "photo_dim", "photo_blur", "plain", "plain_light", "plain_dark", "key_dark", "key_light", "round_accent", "badge_style", "icon_size", "shape", "roundness", "glass_on", "black_keys", "glass", "frost",
                 "shine", "border", "border_color", "border_alpha", "border_style", "border_on", "shadow", "depth", "gap", "height", "key_color", "text_color", "special", "font", "font_size", "font_bold", "bottom_space",
                 "logo", "logo_text", "logo_color", "badge", "space_fill", "space_color", "icons").forEach { remove(it) }
         }.apply()

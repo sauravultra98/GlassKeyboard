@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.4.0
+
+- **Plumpy icons redrawn** in the real Plumpy manner: a big soft shape with small solid parts in the same colour
+- **Top bar like Gboard**: flat on the background with round end buttons (a glass bar is still a choice), and smaller icons
+- **Take buttons off the bar right on the keyboard**: hold one; hold a tool in the grid to put it in the bar. The GIF button is gone
+- **Coloured keys saturation**: from grey to more vivid
+- **Hairline borders**: thickness shown in dp, in steps of 0.04 dp, with a fine slider under 1 dp
+
 ## v1.3.0
 
 - **Swipe typing fixed**: a swipe that starts slowly no longer opens the symbol menu, and swiping now works in search boxes and chats that ask for no suggestions

@@ -422,7 +422,8 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
         val b = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val c = Canvas(b)
         look.drawBackground(c, width, height)
-        look.glass(c, look.pill(barRect), barRect)
+        // Flat like Gboard: the buttons sit on the background; or a glass bar behind them
+        if (p.barStyle == 1) look.glass(c, look.pill(barRect), barRect)
         for (k in keys) drawKey(c, k)
         if (!handRect.isEmpty) { look.glass(c, look.pill(handRect), handRect); drawIcon(c, "close", handRect.centerX(), handRect.centerY(), 20 * u, look.text) }
         if (pictures.size >= 3) pictures.remove(pictures.keys.first())
@@ -496,7 +497,9 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
         for (it in bar) {
             val r = it.r
             val cx = r.centerX(); val cy = r.centerY()
-            if (it.act in ENDS) { val q = RectF(cx - h / 2 + 2 * u, cy - h / 2 + 2 * u, cx + h / 2 - 2 * u, cy + h / 2 - 2 * u); look.glass(c, look.pill(q), q, flat = true) }
+            // The ends sit in round buttons; the back arrow before the words is filled with the theme colour, like Gboard
+            val back = it.act == "tools" && p.barStyle == 0
+            if (it.act in ENDS) { val q = RectF(cx - h / 2 + 3 * u, cy - h / 2 + 3 * u, cx + h / 2 - 3 * u, cy + h / 2 - 3 * u); look.glass(c, look.pill(q), q, if (back) look.accent else null, flat = true) }
             if (it === pressedItem) { ink.color = if (look.dark) 0x26FFFFFF else 0x16000000; c.drawRoundRect(r.left, r.top + 2 * u, r.right, r.bottom - 2 * u, h / 2, h / 2, ink) }
             when {
                 it.word >= 0 && search != null -> drawText(c, it.text!!, cx, cy, 22 * u, look.text, r.width())
@@ -510,7 +513,7 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
                     c.drawRoundRect(cx - 15 * u, cy - 10.5f * u, cx + 15 * u, cy + 10.5f * u, 6 * u, 6 * u, ink)
                     drawText(c, it.text, cx, cy, 12 * u, look.text, 24 * u, bold = true)
                 }
-                it.icon != null -> drawIcon(c, it.icon, cx, cy, (if (it.icon == "gif") 30 else 21) * u * p.iconSize / 100f, look.text)
+                it.icon != null -> drawIcon(c, it.icon, cx, cy, (if (it.icon == "gif") 26 else 18) * u * p.iconSize / 100f, if (back) look.onAccent else look.text)
             }
             if (dot && it.act == "gear") { ink.color = look.accent; c.drawCircle(cx + 10 * u, cy - 9 * u, 3.5f * u, ink) }
         }
@@ -665,7 +668,8 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
             pressedItem = it
             val f = Finger(null, it, x, y)
             fingers.put(id, f)
-            if (it.word >= 0 && search == null) timer.postDelayed(f.hold, 600)
+            // Holding a word forgets it; holding a button takes it off the bar
+            if (it.word >= 0 && search == null || it.act in Toolbar.icons) timer.postDelayed(f.hold, 600)
             invalidate()
             return
         }
@@ -685,7 +689,12 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
     private fun held(f: Finger) {
         if (f.done || f.swiping) return
         val k = f.key
-        if (k == null) { f.done = true; pressedItem = null; actions.feedback(1); actions.forget(f.item!!.word); invalidate(); return }
+        if (k == null) {
+            f.done = true; pressedItem = null; actions.feedback(1)
+            val item = f.item!!
+            if (item.word >= 0) actions.forget(item.word) else actions.act("unpin:" + item.act)
+            invalidate(); return
+        }
         when (k.act) {
             "delete" -> {
                 f.repeats++
@@ -836,12 +845,12 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
 object Toolbar {
     const val MAX = 5
     val icons = linkedMapOf(
-        "clip" to "clip", "sticker" to "sticker", "gif" to "gif", "gear" to "gear", "palette" to "palette", "language" to "globe",
+        "clip" to "clip", "sticker" to "sticker", "gear" to "gear", "palette" to "palette", "language" to "globe",
         "emoji" to "smile", "translate" to "translate", "edit" to "edit", "undo" to "undo", "redo" to "redo",
         "one" to "hand", "numbers" to "numbers", "dark" to "moon", "resize" to "height",
     )
     val names = mapOf(
-        "clip" to "Clipboard", "sticker" to "Stickers", "gif" to "GIFs", "gear" to "Settings", "palette" to "Themes", "language" to "Language",
+        "clip" to "Clipboard", "sticker" to "Stickers", "gear" to "Settings", "palette" to "Themes", "language" to "Language",
         "emoji" to "Emoji", "translate" to "Translate", "edit" to "Edit text", "undo" to "Undo", "redo" to "Redo",
         "one" to "One hand", "numbers" to "Number row", "dark" to "Dark mode", "resize" to "Resize",
     )
