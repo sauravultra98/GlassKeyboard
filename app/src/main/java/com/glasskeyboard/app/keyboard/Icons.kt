@@ -34,17 +34,17 @@ object Icons {
         }
     }
 
-    /** Plumpy: pieces marked -1 that sit inside the body stay -1 (drawn white); the others are part of the body.
+    /** Plumpy: the largest piece is the body (soft); pieces inside it are details (-1, drawn white); pieces beside it are body too.
      *  With no detail inside, the whole icon is drawn solid. */
     private fun details(layers: List<Pair<Float, Path>>): List<Pair<Float, Path>> {
-        val body = RectF().also { layers[0].second.computeBounds(it, true) }
-        val slack = body.width() * .02f
-        body.inset(-slack, -slack)
-        val marked = layers.mapIndexed { i, (o, p) ->
-            if (i == 0 || o >= 0) o to p
-            else { val r = RectF(); p.computeBounds(r, true); (if (body.contains(r)) -1f else layers[0].first) to p }
-        }
-        return if (marked.none { it.first < 0 }) marked.map { 1f to it.second } else marked
+        val soft = layers.firstOrNull { it.first > 0 && it.first < 1 }?.first ?: .45f
+        val bounds = layers.map { RectF().also { r -> it.second.computeBounds(r, true) } }
+        val big = bounds.indices.maxBy { bounds[it].width() * bounds[it].height() }
+        val body = RectF(bounds[big]).apply { val s = width() * .02f; inset(-s, -s) }
+        val marked = layers.mapIndexed { i, (_, p) -> (if (i == big) soft else if (body.contains(bounds[i])) -1f else soft) to p }
+        val out = if (marked.none { it.first < 0 }) marked.map { 1f to it.second } else marked
+        // The body first, so the details are drawn over it
+        return out.sortedBy { if (it.first < 0) 1 else 0 }
     }
 
     /** Draws [name] centred on [cx],[cy]. */

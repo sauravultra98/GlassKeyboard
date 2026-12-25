@@ -198,7 +198,7 @@ class KeyboardTest {
         look("flat", false) { depth = 0 }
         look("accent_only", false) { colorSource = 2; accent = 0xFF1467C8.toInt(); accentOnly = true }
         look("black_keys", true) { pitchBlack = true; blackKeys = true; border = 30; icons = "plumpy" }
-        look("glass_off_plumpy", false) { glassOn = false; icons = "plumpy"; logo = "smile" }
+        look("glass_off_plumpy", false) { glassOn = false; icons = "plumpy"; logo = "smile"; tools = "translate,clip,emoji,gif,undo" }
         look("plumpy_dark_bold", true) { icons = "plumpy"; fontBold = true; font = "sans-serif-condensed" }
         look("plain_white_plumpy", false) { plain = true; icons = "plumpy"; logo = "google"; badgeStyle = 1; roundAccent = true; emojiKey = false; iconSize = 120 }
         look("plain_black_plumpy", true) { plain = true; icons = "plumpy"; keyDark = 70; badgeStyle = 2; logo = "smile"; tools = "clip,emoji,translate,undo" }
