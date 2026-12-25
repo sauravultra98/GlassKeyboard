@@ -101,12 +101,13 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
     val blackKeys = black && p.blackKeys
     /** Keys that let nothing through: glass off, or black keys. */
     private val opaque = !p.glassOn || blackKeys
-    private val keyBase = if (p.keyColor != 0) p.keyColor else if (blackKeys) Color.BLACK
-        else if (dark) tint(grey(0x4A * (1f - p.keyDark / 100f) * (if (black) .8f else 1f)), .7f)
+    // Pitch black: the darkness slider has its full range there too (keys a little more solid, so it shows on black)
+    private val keyBase = if (p.keyColor != 0) p.keyColor else if (blackKeys) grey(0x5A * (1f - p.keyBlack / 100f))
+        else if (dark) tint(grey((if (black) 0x5A else 0x4A) * (1f - p.keyDark / 100f)), .7f)
         else tint(ColorUtils.blendARGB(0xFFFBFFFF.toInt(), 0xFFC4CACD.toInt(), p.keyLight / 100f), .35f)
     /** Glass level: how much of the background shows through. */
     val keyFill: Int = if (opaque) ColorUtils.setAlphaComponent(keyBase, 255)
-        else ColorUtils.setAlphaComponent(keyBase, (255 * (if (dark) 1f - clear * .92f else 1f - clear * .95f)).toInt())
+        else ColorUtils.setAlphaComponent(keyBase, (255 * (if (black) 1f - clear * .6f else if (dark) 1f - clear * .92f else 1f - clear * .95f)).toInt())
     private val haze = ColorUtils.setAlphaComponent(Color.WHITE, (255 * milk * (if (dark) .055f else .16f)).toInt())
     val text = if (p.textColor != 0) p.textColor else if (dark) 0xFFE9E9E8.toInt() else 0xFF1D2629.toInt()
     val text2 = ColorUtils.setAlphaComponent(text, if (dark) 170 else 190)

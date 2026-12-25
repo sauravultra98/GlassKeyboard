@@ -218,20 +218,26 @@ class Panels(private val context: Context, private val look: Look, private val h
             T("sticker", "sticker", "Stickers"), T("undo", "undo", "Undo"), T("redo", "redo", "Redo"), T("resize", "height", "Resize"),
             T("gear", "gear", "Settings"),
         )
-        val columns = if (context.resources.configuration.screenWidthDp > 560) 6 else 4
+        // Compact, like Gboard: a small round icon with its name under it, five in a line
+        val columns = if (context.resources.configuration.screenWidthDp > 560) 8 else 5
         return scroll(grid(columns, list.map { t ->
-            val color = if (t.on) look.onAccent else look.text
-            card(column().apply {
-                gravity = Gravity.CENTER
-                addView(ImageView(context).apply { setImageDrawable(PackIcon(context, p.icons, t.icon, dp(19f), color)) }, LinearLayout.LayoutParams(dp(22f), dp(22f)))
-                addView(text(t.name, 11f, color).apply { gravity = Gravity.CENTER; maxLines = 1; ellipsize = TextUtils.TruncateAt.END; setPadding(dp(3f), dp(3f), dp(3f), 0) })
+            column().apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                setPadding(0, dp(6f), 0, 0)
+                val icon = ImageView(context).apply {
+                    setImageDrawable(PackIcon(context, p.icons, t.icon, dp(19f), if (t.on) look.onAccent else look.text))
+                    scaleType = ImageView.ScaleType.CENTER
+                }
+                addView(card(icon, 21f, if (t.on) look.accent else null), LinearLayout.LayoutParams(dp(42f), dp(42f)))
+                addView(text(t.name, 10.5f, look.text).apply { gravity = Gravity.CENTER; maxLines = 1; ellipsize = TextUtils.TruncateAt.END; setPadding(dp(1f), dp(4f), dp(1f), 0) }, LinearLayout.LayoutParams(match, wrap))
                 contentDescription = t.name + if (t.on) ", on" else ""
+                foreground = ripple(dp(14f).toFloat())
                 tap(this) { host.act(t.act) }
                 // Holding a tool puts it in the top bar
                 val bar = if (t.act == "languages") "language" else t.act
                 if (bar in Toolbar.icons) setOnLongClickListener { host.feedback(1); host.act("pin:$bar"); true }
-            }, 16f, if (t.on) look.accent else null)
-        }, dp(54f)))
+            }
+        }, dp(70f), 4f))
     }
 
     // ---- Emoji ------------------------------------------------------------------------------------------------
