@@ -51,6 +51,9 @@ class Typist(
     private var lastEdit = 0L
     private class Undo(val typed: String, val put: String, val after: String)
     private var undo: Undo? = null
+    /** A word in the text that was tapped: the bar shows fixes for it. [left] and [right] are its parts before and after the cursor. */
+    private class Fix(val word: String, val left: Int, val right: Int, val prev: String?)
+    private var fix: Fix? = null
 
     // Where the cursor should be after our own edits (-1 = the app does not say)
     private var cursor = -1
@@ -85,12 +88,13 @@ class Typist(
         suggester?.let { s -> background.execute { s.user.save() } }
     }
 
-    private fun drop() { composing.setLength(0); swiped = false; undo = null; autoSpace = false; start = -1 }
+    private fun drop() { fix = null; composing.setLength(0); swiped = false; undo = null; autoSpace = false; start = -1 }
 
     // ---- Writing ----------------------------------------------------------------------------------------------
 
     private fun put(text: String, compose: Boolean) {
         val ic = connection() ?: return
+        fix = null
         val from = if (start >= 0) start else if (cursor < 0) -1 else cursor - maxOf(0, selection)
         if (compose) ic.setComposingText(text, 1) else ic.commitText(text, 1)
         cursor = if (from < 0) -1 else from + text.length
@@ -106,6 +110,7 @@ class Typist(
     }
 
     private fun cut(ic: InputConnection, n: Int) {
+        fix = null
         ic.deleteSurroundingText(n, 0)
         if (cursor >= 0) cursor = maxOf(0, cursor - n)
         lastEdit = SystemClock.uptimeMillis()
@@ -193,6 +198,7 @@ class Typist(
     /** One of the words in the bar was tapped. */
     fun pick(i: Int) {
         val w = suggestions.words.getOrNull(i) ?: return
+        fix?.let { f -> replace(f, w); return }
         if (isEmoji(w)) { pickEmoji(w); return }
         batch {
             val typed = composing.toString()
@@ -205,6 +211,17 @@ class Typist(
             if (shift == 1) shift = 0
             after()
         }
+    }
+
+    /** A fix for a tapped word: the whole word goes, the chosen one takes its place. */
+    private fun replace(f: Fix, w: String) = batch { ic ->
+        ic.deleteSurroundingText(f.left, f.right)
+        if (cursor >= 0) cursor = maxOf(0, cursor - f.left)
+        put(w, false)
+        prev = f.prev
+        learn(w)
+        prev = w
+        after()
     }
 
     private fun isEmoji(w: String) = w.isNotEmpty() && w.codePointAt(0).let { it >= 0x2190 && !Character.isLetterOrDigit(it) }
@@ -349,7 +366,13 @@ class Typist(
         if (w.isEmpty() || w.length >= 39 || w.length > cursor) return
         val next = ic.getTextAfterCursor(1, 0)
         if (!next.isNullOrEmpty() && lang.isWordChar(next[0])) return
-        if (ic.setComposingRegion(cursor - w.length, cursor)) { composing.append(w); start = cursor - w.length }
+        // Take the word out and write it back as the word being typed: no counting of places, which some apps
+        // report late or wrongly (then the space before the word went with it)
+        ic.deleteSurroundingText(w.length, 0)
+        cursor -= w.length
+        start = -1; selection = 0
+        composing.append(w)
+        put(w, true)
     }
 
     // ---- Cursor and capitals ----------------------------------------------------------------------------------
@@ -363,7 +386,23 @@ class Typist(
         drop()
         cursor = newEnd
         selection = newEnd - newStart
-        readPrev(); caps(); refresh()
+        readPrev(); caps()
+        if (selection == 0) fix = tapped()
+        refresh()
+    }
+
+    /** The word the cursor was put in (or just after), when it is long enough to have fixes. */
+    private fun tapped(): Fix? {
+        if (!predictive || suggester == null) return null
+        val ic = connection() ?: return null
+        val b = before(48)
+        val a = ic.getTextAfterCursor(48, 0)?.toString() ?: ""
+        val left = b.takeLastWhile { lang.isWordChar(it) }.trimStart('\'')
+        val right = a.takeWhile { lang.isWordChar(it) }.trimEnd('\'')
+        val word = left + right
+        if (word.length < 2 || left.length >= 47 || right.length >= 47 || word.any { it.isDigit() }) return null
+        val p = b.dropLast(left.length).trimEnd(' ').takeLastWhile { lang.isWordChar(it) }.ifEmpty { null }
+        return Fix(word, left.length, right.length, p)
     }
 
     fun arrow(d: Int) {
@@ -426,6 +465,18 @@ class Typist(
         if (s == null || !predictive) { suggestions = Suggestions("", emptyList()); onChange(); return }
         onChange()
         if (swiped) return
+        fix?.let { f ->
+            val l = lang
+            background.execute {
+                // Fixes first; the tapped word itself is left out unless nothing better comes
+                val r = s.suggest(f.word.lowercase(l.locale), f.prev, true, false)
+                val up = f.word[0].isUpperCase()
+                val all = (listOfNotNull(r.auto) + r.words).map { if (up) Caps.FIRST.apply(it, l) else it }.distinct().filter { !it.equals(f.word, true) }
+                val shown = Suggestions(f.word, (if (all.isEmpty()) listOf(f.word) else all).take(3))
+                main.execute { if (n == round) { suggestions = shown; onChange() } }
+            }
+            return
+        }
         val typed = composing.toString()
         val p = prev
         val quiet = typed.isEmpty() && p == null && before(1).isEmpty()

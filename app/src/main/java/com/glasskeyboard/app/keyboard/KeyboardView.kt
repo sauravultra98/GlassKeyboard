@@ -312,9 +312,9 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
         c.drawText(s, x, cy - (f.ascent + f.descent) / 2, ink)
     }
 
-    private fun drawIcon(c: Canvas, name: String, cx: Float, cy: Float, size: Float, color: Int) {
+    private fun drawIcon(c: Canvas, name: String, cx: Float, cy: Float, size: Float, color: Int, solid: Boolean = false) {
         ink.color = color; ink.style = Paint.Style.FILL
-        Icons.draw(c, context, p.icons, name, cx, cy, size, ink)
+        Icons.draw(c, context, p.icons, name, cx, cy, size, ink, solid)
     }
 
     private fun drawKey(c: Canvas, k: Key, pressed: Boolean = false) {
@@ -497,15 +497,22 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
             // The ends sit in round buttons; the back arrow before the words is filled with the theme colour, like Gboard
             val back = it.act == "tools" && p.barStyle == 0
             val end = it.act in ENDS
-            val filled = if (end) p.barButtons >= 1 || back else p.barButtons == 2 && it.word < 0 && it.icon != null
+            val centre = !end && it.word < 0 && it.icon != null
+            val filled = back || when (p.barButtons) { 1 -> end; 2 -> end || centre; 3 -> centre; else -> false }
             val onColour = filled && (back || p.barFill == 1)
+            val tinted = filled && !back && p.barFill == 4
+            // Bigger icons get bigger backgrounds, so the two never overlap
+            val iconPx = 18 * u * p.iconSize / 100f
+            val room = minOf(h, r.width()) / 2
+            val d = maxOf(room - 3 * u, iconPx / 2 + 7 * u).coerceAtMost(room + 2 * u)
+            val shown = if (filled) minOf(iconPx, (d - 6 * u) * 2) else iconPx
             if (filled) {
-                val d = minOf(h, r.width()) / 2 - 3 * u
                 val q = RectF(cx - d, cy - d, cx + d, cy + d)
                 when {
                     onColour -> look.glass(c, look.pill(q), q, look.accent, flat = true)
                     p.barFill == 2 -> { ink.style = Paint.Style.STROKE; ink.strokeWidth = 1.3f * u; ink.color = ColorUtils.setAlphaComponent(look.text, 110); c.drawCircle(cx, cy, d - .7f * u, ink); ink.style = Paint.Style.FILL }
                     p.barFill == 3 -> { ink.color = ColorUtils.setAlphaComponent(look.text, if (look.dark) 34 else 22); c.drawCircle(cx, cy, d, ink) }
+                    p.barFill == 4 -> { ink.color = ColorUtils.setAlphaComponent(look.accent, if (look.dark) 70 else 52); c.drawCircle(cx, cy, d, ink) }
                     else -> look.glass(c, look.pill(q), q, null, flat = true)
                 }
             }
@@ -517,7 +524,7 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
                     if (words.size > 1 && it.word == 0) for (x in listOf(r.left, r.right)) { ink.color = line; c.drawRect(x - .5f * u, r.top + h * .27f, x + .5f * u, r.bottom - h * .27f, ink) }
                 }
                 it.act == "none" -> drawText(c, it.text!!.ifEmpty { "Search emoji" }, r.left + 6 * u, cy, 15 * u, if (it.text.isEmpty()) look.text2 else look.text, r.width() - 10 * u, left = true)
-                it.icon != null -> drawIcon(c, it.icon, cx, cy, (if (it.icon == "gif") 26 else 18) * u * p.iconSize / 100f, if (onColour) look.onAccent else look.text)
+                it.icon != null -> drawIcon(c, it.icon, cx, cy, shown, if (onColour) look.onAccent else if (tinted) look.accent else look.text, solid = filled && it.icon in ROUND_ICONS)
             }
             if (dot && it.act == "gear") { ink.color = look.accent; c.drawCircle(cx + 10 * u, cy - 9 * u, 3.5f * u, ink) }
         }
@@ -830,6 +837,8 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
         val MIDDLE = intArrayOf(1, 0, 2)
         val ROUND = setOf("sym", "abc", "enter", "space")
         val ENDS = setOf("grid", "mic", "tools", "search_close")
+        /** Icons whose soft body is itself a circle: on a round background only their solid part is drawn. */
+        val ROUND_ICONS = setOf("back", "close")
         val LETTERS = mapOf("ru" to "АБВ", "ar" to "أبج", "ur" to "ابپ", "hi" to "कखग", "bn" to "কখগ", "ta" to "கஙச", "te" to "కఖగ", "ml" to "കഖഗ")
         val SHOWN = mapOf("\u200c" to "ZWNJ", "\u200d" to "ZWJ")
         val NUM_MORE = mapOf("0" to listOf("+"), "*" to listOf("."), "," to listOf("."), "#" to listOf("%"))

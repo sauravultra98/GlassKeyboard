@@ -110,6 +110,34 @@ class KeyboardTest {
         File(dir, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
+    @Test fun tappedWordGetsFixes() {
+        field.setText("I like teh cat")
+        field.setSelection(9)
+        typist.moved(0, 9, 9)
+        sync()
+        val i = typist.suggestions.words.indexOf("the")
+        assertTrue("fixes for the tapped word: ${typist.suggestions.words}", i >= 0)
+        typist.pick(i)
+        assertEquals("I like the cat", text)
+    }
+
+    @Test fun deletingKeepsTheSpaceBeforeTheWord() {
+        write("hello there ")
+        tap("delete"); tap("delete")
+        assertEquals("Hello ther", text)
+        tap("delete"); tap("delete"); tap("delete"); tap("delete")
+        assertEquals("Hello ", text)
+        tap("delete")
+        assertEquals("Hello", text)
+        // The cursor the keyboard knows is wrong (an app that reports late): the space must still stay
+        field.setText("good morning")
+        field.setSelection(12)
+        typist.moved(0, 14, 14)
+        field.setSelection(12)
+        tap("delete"); tap("delete")
+        assertEquals("good morni", text)
+    }
+
     @Test fun typesAndCorrects() {
         assertEquals("starts with a capital", 1, typist.shift)
         write("hello wprld ")
@@ -230,6 +258,10 @@ class KeyboardTest {
         look("bar_all_colour", false) { barButtons = 2; barFill = 1 }
         look("bar_all_outline_dark", true) { barButtons = 2; barFill = 2; icons = "plumpy" }
         look("bar_none_dark", true) { barButtons = 0 }
+        look("bar_centre_tinted_big", false) { barButtons = 3; barFill = 4; iconSize = 160 }
+        look("bar_all_colour_plumpy_big", false) { barButtons = 2; barFill = 1; icons = "plumpy"; iconSize = 150 }
+        look("aurora_light", false) { icons = "aurora" }
+        look("aurora_dark", true) { icons = "aurora"; barButtons = 2; barFill = 3 }
         look("monet_tint_theme", false) { monetTint = true; monetLevel = 60 }
         look("monet_tint_own_accent_dark", true) { monetTint = true; monetLevel = 50; monetAccent = false }
         look("popup", false) {}; v.find("g")!!.let { (x, y) -> touch(MotionEvent.ACTION_DOWN, x, y); shot("look_popup_g"); touch(MotionEvent.ACTION_UP, x, y) }

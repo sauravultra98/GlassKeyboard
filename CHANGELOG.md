@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.7.0
+
+- **Tap a word in your text to fix it**: the bar shows corrections for it, tap one to replace the word
+- **Deleting no longer eats the space before a word** in apps that report the cursor late
+- **Top bar icon backgrounds for the centre buttons too**: None, Corners, Centre or All, and a new Tinted style; backgrounds grow with bigger icons so they no longer overlap
+- **New icon pack: Colourful glass**, bright coloured shapes with frosted white parts
+
 ## v1.6.0
 
 - **Monet tint on any theme**: keep the theme you like and lean it to your wallpaper's colours, with a tint level, and choose whether the coloured keys take the Monet colour too (Settings → Theme → Colour)
