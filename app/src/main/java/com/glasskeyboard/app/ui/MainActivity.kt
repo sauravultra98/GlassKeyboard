@@ -482,8 +482,8 @@ private fun LayoutPage(p: Prefs) {
     }
     Group("Top bar") {
         row { ChoiceRow("Look", listOf(0 to "Flat, like Gboard", 1 to "Glass bar"), p.barStyle) { p.barStyle = it } }
-        row { ChoiceRow("Icon backgrounds", listOf(0 to "None", 1 to "Ends", 2 to "All"), p.barButtons) { p.barButtons = it } }
-        row { ChoiceRow("Background style", listOf(0 to "Glass", 1 to "Colour", 2 to "Outline", 3 to "Soft"), p.barFill) { p.barFill = it } }
+        row { ChoiceRow("Icon backgrounds", listOf(0 to "None", 1 to "Corners", 3 to "Centre", 2 to "All"), p.barButtons, "Corners: the grid and microphone; centre: the buttons between them") { p.barButtons = it } }
+        row { ChoiceRow("Background style", listOf(0 to "Glass", 1 to "Colour", 4 to "Tinted", 2 to "Outline", 3 to "Soft"), p.barFill) { p.barFill = it } }
         row { Text("On the keyboard: hold a button in the bar to take it off, hold a tool in the grid to put it in the bar.", Modifier.padding(horizontal = 18.dp, vertical = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall) }
         row { SwitchRow(null, "Grid button", "At the left end; all tools are also in Settings", p.barGrid) { p.barGrid = it } }
         row { SwitchRow(null, "Microphone button", "At the right end", p.barMic) { p.barMic = it } }

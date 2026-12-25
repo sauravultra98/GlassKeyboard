@@ -80,8 +80,8 @@ class Prefs private constructor(context: Context) {
     var barGrid by bool("bar_grid", true)           // the grid button at the left end of the top bar
     var barMic by bool("bar_mic", true)             // the microphone at the right end
     var barStyle by int("bar_style", 0)             // 0 flat like Gboard, 1 a glass bar
-    var barButtons by int("bar_buttons", 1)         // backgrounds behind bar icons: 0 none, 1 the two ends, 2 every button
-    var barFill by int("bar_fill", 0)               // 0 glass, 1 theme colour, 2 outline, 3 soft tint
+    var barButtons by int("bar_buttons", 1)         // backgrounds behind bar icons: 0 none, 1 the two ends, 2 every button, 3 only the middle ones
+    var barFill by int("bar_fill", 0)               // 0 glass, 1 theme colour, 2 outline, 3 soft tint, 4 tinted with the theme colour
 
     // Layout
     var languages by string("languages", "en")

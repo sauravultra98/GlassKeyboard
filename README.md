@@ -12,7 +12,7 @@ An Android keyboard made of glass: clear keys with bright edges over soft colour
 - **Themes**: nine backgrounds, pitch black, your own photo, or your wallpaper's colours (Monet) with an intensity slider
 - **Keys**: seven shapes, roundness, border, glass level, frost level, shine, shadow, spacing, height, colours and fonts
 - **Space bar**: your own logo, text or picture on it, and its own background
-- **Icon packs**: Glass, Plump, Plumpy, Two-tone, Solid, Thin line, Sharp
+- **Icon packs**: Glass, Plump, Plumpy, Colourful glass, Two-tone, Solid, Thin line, Sharp
 - **Typing**: swipe typing, suggestions, next words, corrections, held keys for symbols and accents, cursor control on the space bar
 - **19 languages**: English, Hinglish, हिन्दी, বাংলা, தமிழ், తెలుగు, മലയാളം, اردو, العربية, Español, Français, Deutsch, Italiano, Português, Türkçe, Русский, Indonesia, Nederlands, Polski
 - **Extras**: clipboard history with pins, emoji search, your own stickers and GIFs, text editing keys, one hand mode, voice typing and translation through the apps on your phone
