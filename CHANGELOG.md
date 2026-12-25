@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.5.0
+
+- **The EN language button is gone from the top bar.** Change language from the grid or the space bar
+- **Top bar icon backgrounds**: none, only the two end buttons, or every button; in glass, the theme colour, an outline or a soft tint (Settings → Layout → Top bar)
+
 ## v1.4.0
 
 - **Plumpy icons redrawn** in the real Plumpy manner: a big soft shape with small solid parts in the same colour

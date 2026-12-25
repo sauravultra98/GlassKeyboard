@@ -77,6 +77,8 @@ class Prefs private constructor(context: Context) {
     var barGrid by bool("bar_grid", true)           // the grid button at the left end of the top bar
     var barMic by bool("bar_mic", true)             // the microphone at the right end
     var barStyle by int("bar_style", 0)             // 0 flat like Gboard, 1 a glass bar
+    var barButtons by int("bar_buttons", 1)         // backgrounds behind bar icons: 0 none, 1 the two ends, 2 every button
+    var barFill by int("bar_fill", 0)               // 0 glass, 1 theme colour, 2 outline, 3 soft tint
 
     // Layout
     var languages by string("languages", "en")
@@ -126,7 +128,7 @@ class Prefs private constructor(context: Context) {
 
     fun resetLook() {
         sp.edit().apply {
-            listOf("preset", "color_source", "accent", "accent_sat", "tint", "accent_only", "monet_style", "pitch_black", "glow", "photo", "photo_dim", "photo_blur", "plain", "plain_light", "plain_dark", "key_dark", "key_light", "round_accent", "badge_style", "icon_size", "shape", "roundness", "glass_on", "black_keys", "glass", "frost",
+            listOf("preset", "color_source", "accent", "accent_sat", "bar_buttons", "bar_fill", "tint", "accent_only", "monet_style", "pitch_black", "glow", "photo", "photo_dim", "photo_blur", "plain", "plain_light", "plain_dark", "key_dark", "key_light", "round_accent", "badge_style", "icon_size", "shape", "roundness", "glass_on", "black_keys", "glass", "frost",
                 "shine", "border", "border_color", "border_alpha", "border_style", "border_on", "shadow", "depth", "gap", "height", "key_color", "text_color", "special", "font", "font_size", "font_bold", "bottom_space",
                 "logo", "logo_text", "logo_color", "badge", "space_fill", "space_color", "icons").forEach { remove(it) }
         }.apply()
