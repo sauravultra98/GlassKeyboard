@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.os.SystemClock
 import android.graphics.Rect
 import android.graphics.RectF
 import android.os.Bundle
@@ -39,6 +40,8 @@ interface Actions {
     fun lockShift()
     fun arrow(d: Int)
     fun swipe(xs: FloatArray, ys: FloatArray)
+    /** The word so far while a swipe is still going, for the bar. */
+    fun preview(xs: FloatArray, ys: FloatArray) {}
     fun pick(i: Int)
     fun forget(i: Int)
     /** A button: "sym", "emoji", "clip", "gear"... */
@@ -483,7 +486,15 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
         if (resizing) { drawBar(c); drawResize(c); return }
         drawBar(c)
         for (i in 0 until fingers.size()) { val f = fingers.valueAt(i); val k = f.key; if (k != null && !f.swiping) drawKey(c, k, true) }
-        if (p.trail) for (i in 0 until fingers.size()) drawTrail(c, fingers.valueAt(i))
+        if (p.trail) {
+            // Like Gboard: the line follows the finger and its tail fades away, also after the finger lifts
+            val now = SystemClock.uptimeMillis()
+            var live = false
+            for (i in 0 until fingers.size()) if (drawTrail(c, fingers.valueAt(i), now)) live = true
+            val it = fading.iterator()
+            while (it.hasNext()) if (drawTrail(c, it.next(), now)) live = true else it.remove()
+            if (live) postInvalidateOnAnimation()
+        }
         for (i in 0 until fingers.size()) drawBubble(c, fingers.valueAt(i))
     }
 
@@ -499,20 +510,22 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
             val end = it.act in ENDS
             val centre = !end && it.word < 0 && it.icon != null
             val filled = back || when (p.barButtons) { 1 -> end; 2 -> end || centre; 3 -> centre; else -> false }
-            val onColour = filled && (back || p.barFill == 1)
-            val tinted = filled && !back && p.barFill == 4
-            // Bigger icons get bigger backgrounds, so the two never overlap
+            // The corner buttons and the centre ones can each have their own background
+            val style = if (end) p.barFill else p.barFillCentre
+            val onColour = filled && (back || style == 1)
+            val tinted = filled && !back && style == 4
+            // Compact: the background keeps clear of its neighbours, and the icon keeps clear of the background's edge
             val iconPx = 18 * u * p.iconSize / 100f
             val room = minOf(h, r.width()) / 2
-            val d = maxOf(room - 3 * u, iconPx / 2 + 7 * u).coerceAtMost(room + 2 * u)
-            val shown = if (filled) minOf(iconPx, (d - 6 * u) * 2) else iconPx
+            val d = minOf(room - 5 * u, 19 * u)
+            val shown = if (filled) minOf(iconPx, (d - 7 * u) * 2) else iconPx
             if (filled) {
                 val q = RectF(cx - d, cy - d, cx + d, cy + d)
                 when {
                     onColour -> look.glass(c, look.pill(q), q, look.accent, flat = true)
-                    p.barFill == 2 -> { ink.style = Paint.Style.STROKE; ink.strokeWidth = 1.3f * u; ink.color = ColorUtils.setAlphaComponent(look.text, 110); c.drawCircle(cx, cy, d - .7f * u, ink); ink.style = Paint.Style.FILL }
-                    p.barFill == 3 -> { ink.color = ColorUtils.setAlphaComponent(look.text, if (look.dark) 34 else 22); c.drawCircle(cx, cy, d, ink) }
-                    p.barFill == 4 -> { ink.color = ColorUtils.setAlphaComponent(look.accent, if (look.dark) 70 else 52); c.drawCircle(cx, cy, d, ink) }
+                    style == 2 -> { ink.style = Paint.Style.STROKE; ink.strokeWidth = 1.3f * u; ink.color = ColorUtils.setAlphaComponent(look.text, 110); c.drawCircle(cx, cy, d - .7f * u, ink); ink.style = Paint.Style.FILL }
+                    style == 3 -> { ink.color = ColorUtils.setAlphaComponent(look.text, if (look.dark) 34 else 22); c.drawCircle(cx, cy, d, ink) }
+                    style == 4 -> { ink.color = ColorUtils.setAlphaComponent(look.accent, if (look.dark) 70 else 52); c.drawCircle(cx, cy, d, ink) }
                     else -> look.glass(c, look.pill(q), q, null, flat = true)
                 }
             }
@@ -524,7 +537,7 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
                     if (words.size > 1 && it.word == 0) for (x in listOf(r.left, r.right)) { ink.color = line; c.drawRect(x - .5f * u, r.top + h * .27f, x + .5f * u, r.bottom - h * .27f, ink) }
                 }
                 it.act == "none" -> drawText(c, it.text!!.ifEmpty { "Search emoji" }, r.left + 6 * u, cy, 15 * u, if (it.text.isEmpty()) look.text2 else look.text, r.width() - 10 * u, left = true)
-                it.icon != null -> drawIcon(c, it.icon, cx, cy, shown, if (onColour) look.onAccent else if (tinted) look.accent else look.text, solid = filled && it.icon in ROUND_ICONS)
+                it.icon != null -> drawIcon(c, it.icon, cx, cy, shown, if (onColour) look.onAccent else if (tinted) look.accent else look.text)
             }
             if (dot && it.act == "gear") { ink.color = look.accent; c.drawCircle(cx + 10 * u, cy - 9 * u, 3.5f * u, ink) }
         }
@@ -563,24 +576,43 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
     /** No letter bubbles while a password is typed. */
     var hidden = false
 
-    private fun drawTrail(c: Canvas, f: Finger) {
-        if (!f.swiping) return
+    private val fading = ArrayList<Finger>()
+    private val ribbon = Path()
+
+    /** A tapering, fading line; false when nothing of it is left to draw. */
+    private fun drawTrail(c: Canvas, f: Finger, now: Long): Boolean {
+        if (!f.swiping) return false
         val n = f.xs.size
-        ink.style = Paint.Style.STROKE; ink.strokeCap = Paint.Cap.ROUND
-        val from = maxOf(1, n - 70)
-        for (j in from until n) {
-            val a = (j - from + 1f) / (n - from)
-            ink.color = ColorUtils.setAlphaComponent(look.accent, (210 * a).toInt())
-            ink.strokeWidth = (2 + 6 * a) * u
-            c.drawLine(f.xs[j - 1], f.ys[j - 1], f.xs[j], f.ys[j], ink)
+        val head = 7f * u
+        ink.style = Paint.Style.FILL
+        var any = false
+        for (j in 1 until n) {
+            val age2 = now - f.ts[j]
+            if (age2 >= TRAIL_MS) continue
+            any = true
+            val a1 = 1f - (now - f.ts[j - 1]).coerceAtMost(TRAIL_MS) / TRAIL_MS.toFloat()
+            val a2 = 1f - age2 / TRAIL_MS.toFloat()
+            val w1 = head / 2 * (.12f + .88f * a1); val w2 = head / 2 * (.12f + .88f * a2)
+            val x1 = f.xs[j - 1]; val y1 = f.ys[j - 1]; val x2 = f.xs[j]; val y2 = f.ys[j]
+            val len = hypot(x2 - x1, y2 - y1)
+            if (len < .01f) continue
+            val nx = -(y2 - y1) / len; val ny = (x2 - x1) / len
+            ribbon.rewind()
+            ribbon.moveTo(x1 + nx * w1, y1 + ny * w1); ribbon.lineTo(x2 + nx * w2, y2 + ny * w2)
+            ribbon.lineTo(x2 - nx * w2, y2 - ny * w2); ribbon.lineTo(x1 - nx * w1, y1 - ny * w1); ribbon.close()
+            ink.color = ColorUtils.setAlphaComponent(look.accent, (235 * a2).toInt())
+            c.drawPath(ribbon, ink)
         }
-        ink.style = Paint.Style.FILL; ink.strokeCap = Paint.Cap.BUTT
+        if (!f.done) { ink.color = ColorUtils.setAlphaComponent(look.accent, 235); c.drawCircle(f.xs.last(), f.ys.last(), head / 2, ink); any = true }
+        return any
     }
 
     // ---- Fingers ----------------------------------------------------------------------------------------------
 
     private inner class Finger(val key: Key?, val item: Item?, val x0: Float, val y0: Float) {
         val xs = arrayListOf(x0)
+        val ts = arrayListOf(SystemClock.uptimeMillis())
+        var shown = 0L
         val ys = arrayListOf(y0)
         var swiping = false
         var done = false
@@ -639,7 +671,7 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
 
     private fun cancel() {
         for (i in 0 until fingers.size()) fingers.valueAt(i).let { it.done = true; timer.removeCallbacks(it.hold) }
-        fingers.clear(); pressedItem = null; invalidate()
+        fingers.clear(); fading.clear(); pressedItem = null; invalidate()
     }
 
     override fun onDetachedFromWindow() { super.onDetachedFromWindow(); cancel(); pictures.clear() }
@@ -731,14 +763,14 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
         }
         if (f.choices.isNotEmpty()) { val o = f.chosen; f.choose(x, y); if (o != f.chosen) { actions.feedback(1); invalidate() }; return }
         when (k.act) {
-            "space" -> {
+            "space" -> if (p.spaceCursor) {
                 if (!f.moved && abs(x - f.x0) > 14 * u) { f.moved = true; f.last = x; timer.removeCallbacks(f.hold) }
                 if (f.moved) {
                     val step = 10 * u
                     while (abs(x - f.last) >= step) { val d = if (x > f.last) 1 else -1; f.last += d * step; actions.arrow(d); actions.feedback(1) }
                 }
             }
-            "delete" -> if (f.repeats == 0) {
+            "delete" -> if (f.repeats == 0 && p.deleteSwipe) {
                 if (!f.moved && f.x0 - x > 26 * u) { f.moved = true; timer.removeCallbacks(f.hold) }
                 if (f.moved && f.last - x > 30 * u) { f.last -= 30 * u; actions.deleteWord(); actions.feedback(1) }
             }
@@ -746,9 +778,14 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
                 if (!k.letter || k.digit || page != "abc" || !p.swipe || !canSwipe || fingers.size() > 1) return
                 // A finger on its way somewhere is a swipe starting, not a hold: no symbol menu, even when it starts slowly
                 if (hypot(x - f.x0, y - f.y0) > stepX * .35f) timer.removeCallbacks(f.hold)
-                if (hypot(x - f.xs.last(), y - f.ys.last()) > 1.5f * dp) { f.xs.add(x); f.ys.add(y) }
+                if (hypot(x - f.xs.last(), y - f.ys.last()) > 1.5f * dp) { f.xs.add(x); f.ys.add(y); f.ts.add(SystemClock.uptimeMillis()) }
                 if (!f.swiping && hypot(x - f.x0, y - f.y0) > stepX * .85f && !k.r.contains(x, y)) { f.swiping = true; timer.removeCallbacks(f.hold) }
-                if (f.swiping) invalidate()
+                if (f.swiping) {
+                    invalidate()
+                    // The word so far shows in the bar while the finger is still moving
+                    val now = SystemClock.uptimeMillis()
+                    if (now - f.shown > 140 && f.xs.size > 4) { f.shown = now; actions.preview(FloatArray(f.xs.size) { i -> f.xs[i] / stepX }, FloatArray(f.ys.size) { i -> f.ys[i] / stepX }) }
+                }
             }
         }
     }
@@ -760,7 +797,7 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
         if (it != null) { pressedItem = null; actions.feedback(0); press(it); invalidate(); return }
         val k = f.key ?: return
         when {
-            f.swiping -> if (f.xs.size > 3) { showTools = false; actions.swipe(FloatArray(f.xs.size) { i -> f.xs[i] / stepX }, FloatArray(f.ys.size) { i -> f.ys[i] / stepX }) }
+            f.swiping -> if (f.xs.size > 3) { fading.add(f); showTools = false; actions.swipe(FloatArray(f.xs.size) { i -> f.xs[i] / stepX }, FloatArray(f.ys.size) { i -> f.ys[i] / stepX }) }
             f.choices.isNotEmpty() -> actions.type(f.choices[f.chosen])
             k.act == "delete" || k.act == "space" && f.moved -> Unit
             else -> press(k)
@@ -837,8 +874,7 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
         val MIDDLE = intArrayOf(1, 0, 2)
         val ROUND = setOf("sym", "abc", "enter", "space")
         val ENDS = setOf("grid", "mic", "tools", "search_close")
-        /** Icons whose soft body is itself a circle: on a round background only their solid part is drawn. */
-        val ROUND_ICONS = setOf("back", "close")
+        const val TRAIL_MS = 320L
         val LETTERS = mapOf("ru" to "АБВ", "ar" to "أبج", "ur" to "ابپ", "hi" to "कखग", "bn" to "কখগ", "ta" to "கஙச", "te" to "కఖగ", "ml" to "കഖഗ")
         val SHOWN = mapOf("\u200c" to "ZWNJ", "\u200d" to "ZWJ")
         val NUM_MORE = mapOf("0" to listOf("+"), "*" to listOf("."), "," to listOf("."), "#" to listOf("%"))

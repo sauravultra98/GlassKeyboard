@@ -443,16 +443,25 @@ private fun LanguagesPage(p: Prefs) {
 @Composable
 private fun TypingPage(p: Prefs) {
     val c = LocalContext.current
-    Group("Swipe") {
-        row { SwitchRow(Icons.Rounded.Gesture, "Swipe typing", "Draw a line through the letters of a word", p.swipe) { p.swipe = it } }
-        if (p.swipe) row { SwitchRow(null, "Show the line", null, p.trail) { p.trail = it } }
+    // Laid out like Gboard's Text correction and Glide typing pages
+    Group("Suggestions") {
+        row { SwitchRow(Icons.Rounded.Lightbulb, "Show suggestion strip", "Words above the keys while you type", p.suggestions) { p.suggestions = it } }
+        if (p.suggestions) {
+            row { SwitchRow(null, "Next-word suggestions", "Words that may come next, before you type a letter", p.nextWords) { p.nextWords = it } }
+            row { SwitchRow(Icons.Rounded.EmojiEmotions, "Emoji suggestions", "Like 🍕 for pizza; tapping it adds it after the word", p.emojiSuggest) { p.emojiSuggest = it } }
+        }
     }
-    Group("Words") {
-        row { SwitchRow(Icons.Rounded.Lightbulb, "Suggestions", "Also needed for swipe typing", p.suggestions) { p.suggestions = it } }
-        row { SwitchRow(Icons.Rounded.Spellcheck, "Correct mistakes", "Space fixes the word; delete right after takes it back", p.autoCorrect) { p.autoCorrect = it } }
-        row { SwitchRow(Icons.Rounded.TextFields, "Capital letters", "At the start of sentences", p.autoCaps) { p.autoCaps = it } }
-        row { SwitchRow(Icons.Rounded.SpaceBar, "Double space for a full stop", null, p.doubleSpace) { p.doubleSpace = it } }
-        row { SwitchRow(Icons.Rounded.EmojiEmotions, "Emoji suggestions", "An emoji for the word you type, like 🍕 for pizza; tapping it adds it after the word", p.emojiSuggest) { p.emojiSuggest = it } }
+    Group("Corrections") {
+        row { SwitchRow(Icons.Rounded.Spellcheck, "Auto-correction", "Space fixes a misspelt word; delete right after takes it back. Tap a word in your text for fixes.", p.autoCorrect) { p.autoCorrect = it } }
+        row { SwitchRow(Icons.Rounded.TextFields, "Auto-capitalization", "Capital letter at the start of sentences", p.autoCaps) { p.autoCaps = it } }
+        row { SwitchRow(null, "Auto-space after punctuation", "A space after . , ! ? by itself", p.punctSpace) { p.punctSpace = it } }
+        row { SwitchRow(Icons.Rounded.SpaceBar, "Double-space period", "Two taps on space write a full stop and a space", p.doubleSpace) { p.doubleSpace = it } }
+    }
+    Group("Glide typing") {
+        row { SwitchRow(Icons.Rounded.Gesture, "Enable glide typing", "Slide through the letters of a word", p.swipe) { p.swipe = it } }
+        if (p.swipe) row { SwitchRow(null, "Show gesture trail", null, p.trail) { p.trail = it } }
+        row { SwitchRow(null, "Enable gesture delete", "Slide left from the delete key to delete whole words", p.deleteSwipe) { p.deleteSwipe = it } }
+        row { SwitchRow(null, "Enable gesture cursor control", "Slide along the space bar to move the cursor", p.spaceCursor) { p.spaceCursor = it } }
     }
     Group("Learning") {
         row { SwitchRow(Icons.Rounded.School, "Learn my words", "Stays on this phone. Never in password fields or private tabs.", p.learn) { p.learn = it } }
@@ -483,7 +492,9 @@ private fun LayoutPage(p: Prefs) {
     Group("Top bar") {
         row { ChoiceRow("Look", listOf(0 to "Flat, like Gboard", 1 to "Glass bar"), p.barStyle) { p.barStyle = it } }
         row { ChoiceRow("Icon backgrounds", listOf(0 to "None", 1 to "Corners", 3 to "Centre", 2 to "All"), p.barButtons, "Corners: the grid and microphone; centre: the buttons between them") { p.barButtons = it } }
-        row { ChoiceRow("Background style", listOf(0 to "Glass", 1 to "Colour", 4 to "Tinted", 2 to "Outline", 3 to "Soft"), p.barFill) { p.barFill = it } }
+        val styles = listOf(0 to "Glass", 1 to "Colour", 4 to "Tinted", 2 to "Outline", 3 to "Soft")
+        if (p.barButtons == 1 || p.barButtons == 2) row { ChoiceRow("Corner buttons", styles, p.barFill, "The grid and the microphone") { p.barFill = it } }
+        if (p.barButtons == 2 || p.barButtons == 3) row { ChoiceRow("Centre buttons", styles, p.barFillCentre, "The buttons between them") { p.barFillCentre = it } }
         row { Text("On the keyboard: hold a button in the bar to take it off, hold a tool in the grid to put it in the bar.", Modifier.padding(horizontal = 18.dp, vertical = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall) }
         row { SwitchRow(null, "Grid button", "At the left end; all tools are also in Settings", p.barGrid) { p.barGrid = it } }
         row { SwitchRow(null, "Microphone button", "At the right end", p.barMic) { p.barMic = it } }

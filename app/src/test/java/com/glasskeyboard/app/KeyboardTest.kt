@@ -70,6 +70,7 @@ class KeyboardTest {
             override fun lockShift() = typist.lockShift()
             override fun arrow(d: Int) { acts.add("arrow$d") }
             override fun swipe(xs: FloatArray, ys: FloatArray) { typist.swipe(xs, ys) }
+            override fun preview(xs: FloatArray, ys: FloatArray) = typist.preview(xs, ys)
             override fun pick(i: Int) = typist.pick(i)
             override fun forget(i: Int) = Unit
             override fun act(name: String) { acts.add(name); if (name in listOf("abc", "sym", "sym2")) v.setKeys(page = name) }
@@ -136,6 +137,40 @@ class KeyboardTest {
         field.setSelection(12)
         tap("delete"); tap("delete")
         assertEquals("good morni", text)
+    }
+
+    /** Like many apps: inside a batch edit, reading the text gives what it was before the batch began. */
+    private class Stale(base: InputConnection) : android.view.inputmethod.InputConnectionWrapper(base, true) {
+        private var depth = 0
+        private var before: CharSequence? = null
+        override fun beginBatchEdit(): Boolean { if (depth++ == 0) before = super.getTextBeforeCursor(1000, 0); return super.beginBatchEdit() }
+        override fun endBatchEdit(): Boolean { if (--depth == 0) before = null; return super.endBatchEdit() }
+        override fun getTextBeforeCursor(n: Int, flags: Int): CharSequence? = before?.let { it.subSequence(maxOf(0, it.length - n), it.length) } ?: super.getTextBeforeCursor(n, flags)
+    }
+
+    @Test fun deletingKeepsTheSpaceWhenTheAppReportsOldText() {
+        ic = Stale(ic)
+        field.setText("hello world")
+        field.setSelection(11)
+        typist.moved(0, 11, 11)
+        tap("delete"); assertEquals("hello worl", text)
+        tap("delete"); assertEquals("hello wor", text)
+        tap("delete"); tap("delete"); tap("delete"); assertEquals("hello ", text)
+        tap("delete"); assertEquals("hello", text)
+        tap("delete"); assertEquals("hell", text)
+    }
+
+    @Test fun swipeTrailPicture() {
+        val pts = "hello".map { v.find(it.toString())!! }
+        touch(MotionEvent.ACTION_DOWN, pts[0].first, pts[0].second)
+        for (i in 1 until pts.size) for (k in 1..12) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(9))
+            touch(MotionEvent.ACTION_MOVE, pts[i - 1].first + (pts[i].first - pts[i - 1].first) * k / 12, pts[i - 1].second + (pts[i].second - pts[i - 1].second) * k / 12)
+        }
+        sync()
+        shot("swipe_trail")
+        assertTrue("the word so far shows while swiping: ${typist.suggestions.words}", typist.suggestions.words.any { it.equals("hello", true) })
+        touch(MotionEvent.ACTION_UP, pts.last().first, pts.last().second)
     }
 
     @Test fun typesAndCorrects() {
@@ -255,12 +290,13 @@ class KeyboardTest {
         look("plumpy_dark", true) { icons = "plumpy" }
         look("plumpy_light", false) { icons = "plumpy" }
         look("glass_bar_thin_border", false) { barStyle = 1; border = 6; accentSat = 40 }
-        look("bar_all_colour", false) { barButtons = 2; barFill = 1 }
-        look("bar_all_outline_dark", true) { barButtons = 2; barFill = 2; icons = "plumpy" }
+        look("bar_all_colour", false) { barButtons = 2; barFill = 1; barFillCentre = 1 }
+        look("bar_all_outline_dark", true) { barButtons = 2; barFill = 2; barFillCentre = 2; icons = "plumpy" }
         look("bar_none_dark", true) { barButtons = 0 }
-        look("bar_centre_tinted_big", false) { barButtons = 3; barFill = 4; iconSize = 160 }
-        look("bar_all_colour_plumpy_big", false) { barButtons = 2; barFill = 1; icons = "plumpy"; iconSize = 150 }
+        look("bar_centre_tinted_big", false) { barButtons = 3; barFillCentre = 4; iconSize = 160 }
+        look("bar_all_colour_plumpy_big", false) { barButtons = 2; barFill = 1; barFillCentre = 3; icons = "plumpy"; iconSize = 150 }
         look("aurora_light", false) { icons = "aurora" }
+        look("bar_split_big_icons", false) { barButtons = 2; barFill = 1; barFillCentre = 3; iconSize = 160 }
         look("aurora_dark", true) { icons = "aurora"; barButtons = 2; barFill = 3 }
         look("monet_tint_theme", false) { monetTint = true; monetLevel = 60 }
         look("monet_tint_own_accent_dark", true) { monetTint = true; monetLevel = 50; monetAccent = false }

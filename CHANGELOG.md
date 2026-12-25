@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.8.0
+
+- **The space before a word is no longer deleted.** Many apps report the old text while the keyboard is still editing; deleting now works from the text it read first
+- **Glide typing like Gboard**: a tapering line whose tail fades away, also after the finger lifts, and the word so far shows in the bar while you slide
+- **Typing settings laid out like Gboard**: suggestion strip, next-word suggestions, auto-correction, auto-capitalization, auto-space after punctuation, double-space period, gesture delete and gesture cursor control
+- **Top bar**: separate backgrounds for the corner and centre buttons; compact backgrounds with room around the icons; the back arrow looks as before
+- **Compact tools grid**
+
 ## v1.7.0
 
 - **Tap a word in your text to fix it**: the bar shows corrections for it, tap one to replace the word
