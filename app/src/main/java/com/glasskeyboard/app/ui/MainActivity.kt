@@ -370,7 +370,8 @@ private fun KeysPage(p: Prefs) {
         row { ChoiceRow("Shift, delete, enter", listOf(0 to "Filled", 1 to "Tinted glass", 2 to "Like the others"), p.special) { p.special = it } }
         row { ColourRow("Key colour", p.keyColor, true) { p.keyColor = it } }
         if (p.keyColor == 0) {
-            row { SliderRow("Key darkness in dark mode", p.keyDark, hint = "100 is black") { p.keyDark = it } }
+            row { SliderRow("Key darkness in dark mode", p.keyDark, hint = "100 is black. Works with pitch black too") { p.keyDark = it } }
+            if (p.pitchBlack && p.blackKeys) row { SliderRow("Black keys darkness", p.keyBlack, hint = "100 is pure black") { p.keyBlack = it } }
             row { SliderRow("Key greyness in light mode", p.keyLight, hint = "0 is white") { p.keyLight = it } }
         }
         row { ColourRow("Letter colour", p.textColor, true) { p.textColor = it } }
@@ -399,6 +400,9 @@ private fun SpacePage(p: Prefs) {
         if (p.logo != "none" && p.logo != "language") row { SwitchRow(null, if (p.logo == "google") "Round plate" else "Glass badge", "A round plate behind the logo", p.badge) { p.badge = it } }
         if (p.badge && p.logo != "none" && p.logo != "language") row { ChoiceRow("Plate", listOf(0 to "Glass", 1 to "Filled", 2 to "Outline"), p.badgeStyle) { p.badgeStyle = it } }
         if (p.logo != "none" && p.logo != "picture" && p.logo != "google") row { ColourRow("Logo colour", p.logoColor, true) { p.logoColor = it } }
+    }
+    Group("Shape") {
+        row { SliderRow("Corner radius", p.spaceRound, -1..100, "How round the space bar's corners are", format = { if (it < 0) "Like the keys" else "$it%" }) { p.spaceRound = it } }
     }
     Group("Background") {
         row { ChoiceRow(null, listOf(0 to "Like the keys", 1 to "Theme colour", 2 to "My own colour", 3 to "My picture"), p.spaceFill) { if (it == 3 && !p.spaceFile.exists()) back() else p.spaceFill = it } }

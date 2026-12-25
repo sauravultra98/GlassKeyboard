@@ -172,7 +172,9 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
             var x = left + (units - list.map { it.second }.sum()) * unit / 2
             for ((k, w) in list) {
                 k.r.set(x, y, x + unit * w - gx, y + height * u)
-                k.path = if (p.roundAccent && k.accent) look.pill(k.r) else look.shape(k.r, k.act in ROUND, k.act == null && w <= 1.01f)
+                k.path = if (p.roundAccent && k.accent) look.pill(k.r)
+                    else if (k.act == "space" && p.spaceRound >= 0) look.pill(k.r, k.r.height() / 2 * p.spaceRound / 100f)
+                    else look.shape(k.r, k.act in ROUND, k.act == null && w <= 1.01f)
                 x += unit * w
                 out.add(k)
             }

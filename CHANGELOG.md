@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.9.0
+
+- **Key darkness works with pitch black**: the slider now has its full range on a black background, and black keys get their own darkness slider
+- **Compact tools grid like Gboard**: small round icons with their names, five in a line
+- **Space bar corner radius**: Settings → Space bar → Shape, from square to fully round, or like the other keys
+
 ## v1.8.0
 
 - **The space before a word is no longer deleted.** Many apps report the old text while the keyboard is still editing; deleting now works from the text it read first

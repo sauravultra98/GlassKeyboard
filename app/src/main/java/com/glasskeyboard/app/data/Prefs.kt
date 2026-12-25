@@ -55,7 +55,9 @@ class Prefs private constructor(context: Context) {
     var gap by int("gap", 50)
     var height by int("height", 104)
     var keyColor by int("key_color", 0)
-    var keyDark by int("key_dark", 19)              // dark mode: how black the keys are
+    var keyDark by int("key_dark", "key_black", "space_round", 19)              // dark mode: how black the keys are
+    var keyBlack by int("key_black", 100)          // black keys: how black (100 = pure black)
+    var spaceRound by int("space_round", -1)       // space bar corners, % of fully round; -1 = like the other keys
     var keyLight by int("key_light", 0)             // light mode: how grey the keys are (0 = white)
     var roundAccent by bool("round_accent", false)  // coloured keys fully round
     var textColor by int("text_color", 0)

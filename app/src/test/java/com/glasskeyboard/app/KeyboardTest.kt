@@ -296,6 +296,9 @@ class KeyboardTest {
         look("bar_centre_tinted_big", false) { barButtons = 3; barFillCentre = 4; iconSize = 160 }
         look("bar_all_colour_plumpy_big", false) { barButtons = 2; barFill = 1; barFillCentre = 3; icons = "plumpy"; iconSize = 150 }
         look("aurora_light", false) { icons = "aurora" }
+        look("pitch_black_light_keys", true) { pitchBlack = true; keyDark = 0 }
+        look("pitch_black_keys_grey", true) { pitchBlack = true; blackKeys = true; keyBlack = 55; border = 10 }
+        look("space_corners_20", false) { spaceRound = 20 }
         look("bar_split_big_icons", false) { barButtons = 2; barFill = 1; barFillCentre = 3; iconSize = 160 }
         look("aurora_dark", true) { icons = "aurora"; barButtons = 2; barFill = 3 }
         look("monet_tint_theme", false) { monetTint = true; monetLevel = 60 }
