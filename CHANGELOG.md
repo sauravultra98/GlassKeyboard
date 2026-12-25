@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.6.0
+
+- **Monet tint on any theme**: keep the theme you like and lean it to your wallpaper's colours, with a tint level, and choose whether the coloured keys take the Monet colour too (Settings → Theme → Colour)
+
 ## v1.5.0
 
 - **The EN language button is gone from the top bar.** Change language from the grid or the space bar

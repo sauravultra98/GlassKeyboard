@@ -64,10 +64,12 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
     private val pal = if (dark) preset.dark else preset.light
     val black = dark && p.pitchBlack
 
-    private val source = when (p.colorSource) { 1 -> wallpaperColor(context, dark) ?: pal.accent; 2 -> p.accent; else -> 0 }
-    val accent: Int = saturate(if (source == 0) pal.accent else readable(source))
+    /** Monet tint over the theme's own colours: any theme, leaning to the wallpaper by the chosen level. */
+    private val wall: Int? = if (p.colorSource == 0 && p.monetTint) wallpaperColor(context, dark) else null
+    private val source = when (p.colorSource) { 1 -> wallpaperColor(context, dark) ?: pal.accent; 2 -> p.accent; else -> wall ?: 0 }
+    val accent: Int = saturate(if (source == 0 || wall != null && !p.monetAccent) pal.accent else readable(source))
     val onAccent = if (ColorUtils.calculateContrast(Color.WHITE, accent) >= 2.7) Color.WHITE else 0xFF16181A.toInt()
-    private val t = if (source == 0 || p.accentOnly) 0f else p.tint / 100f
+    private val t = if (source == 0) 0f else if (wall != null) p.monetLevel / 100f else if (p.accentOnly) 0f else p.tint / 100f
     /** Monet's three accent families (Android 12+), for glows in the wallpaper's own colours. */
     private val monet: List<Int>? = if (p.colorSource == 1 && p.monetStyle == 1 && !p.accentOnly && Build.VERSION.SDK_INT >= 31) runCatching {
         val ids = if (dark) listOf(android.R.color.system_accent1_700, android.R.color.system_accent2_700, android.R.color.system_accent3_700)
@@ -86,7 +88,7 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
     }
     /** A plain colour behind the keys, chosen for light and for dark. */
     private val plain = p.plain && !black
-    val top = if (black) Color.BLACK else if (plain) (if (dark) p.plainDark else p.plainLight) else tint(pal.top, 1f)
+    val top = if (black) Color.BLACK else if (plain) (if (dark) p.plainDark else p.plainLight).let { if (wall != null) tint(it, 1f) else it } else tint(pal.top, 1f)
     val bottom = if (plain) top else if (black) Color.BLACK else tint(pal.bottom, 1f)
     private val glows = if (black || plain) emptyList() else pal.glows.mapIndexed { i, g ->
         val m = monet

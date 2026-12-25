@@ -25,6 +25,9 @@ class Prefs private constructor(context: Context) {
     var tint by int("tint", 40)                     // how strongly the colour fills the whole keyboard
     var accentOnly by bool("accent_only", false)    // the picked colour goes on the coloured keys only
     var monetStyle by int("monet_style", 0)         // 0 one colour, 1 the wallpaper's whole palette
+    var monetTint by bool("monet_tint", false)      // with the theme's own colours: lean them to the wallpaper (Monet)
+    var monetLevel by int("monet_level", 35)        // how far they lean
+    var monetAccent by bool("monet_accent", true)   // coloured keys take the Monet colour too
     var pitchBlack by bool("pitch_black", false)
     var glow by int("glow", 100)
     var photo by bool("photo", false)
@@ -128,7 +131,7 @@ class Prefs private constructor(context: Context) {
 
     fun resetLook() {
         sp.edit().apply {
-            listOf("preset", "color_source", "accent", "accent_sat", "bar_buttons", "bar_fill", "tint", "accent_only", "monet_style", "pitch_black", "glow", "photo", "photo_dim", "photo_blur", "plain", "plain_light", "plain_dark", "key_dark", "key_light", "round_accent", "badge_style", "icon_size", "shape", "roundness", "glass_on", "black_keys", "glass", "frost",
+            listOf("preset", "color_source", "accent", "accent_sat", "bar_buttons", "bar_fill", "tint", "accent_only", "monet_style", "monet_tint", "monet_level", "monet_accent", "pitch_black", "glow", "photo", "photo_dim", "photo_blur", "plain", "plain_light", "plain_dark", "key_dark", "key_light", "round_accent", "badge_style", "icon_size", "shape", "roundness", "glass_on", "black_keys", "glass", "frost",
                 "shine", "border", "border_color", "border_alpha", "border_style", "border_on", "shadow", "depth", "gap", "height", "key_color", "text_color", "special", "font", "font_size", "font_bold", "bottom_space",
                 "logo", "logo_text", "logo_color", "badge", "space_fill", "space_color", "icons").forEach { remove(it) }
         }.apply()
