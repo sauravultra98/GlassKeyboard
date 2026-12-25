@@ -116,18 +116,24 @@ class GlassKeyboardService : InputMethodService(), Actions, PanelHost {
         val f = FrameLayout(this)
         f.addView(v, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
         // Newer Android draws the keyboard behind the navigation bar
-        f.setOnApplyWindowInsetsListener { w, i ->
-            val b = if (Build.VERSION.SDK_INT >= 30) i.getInsets(WindowInsets.Type.navigationBars() or WindowInsets.Type.captionBar()).bottom
-            else @Suppress("DEPRECATION") i.systemWindowInsetBottom
-            if (w.paddingBottom != b) w.setPadding(0, 0, 0, b)
-            i
-        }
+        f.setOnApplyWindowInsetsListener { w, i -> pad(w, i); i }
+        // After a light/dark switch Android makes this view again but may not send the insets to it:
+        // take them from the window now, and ask again once it is attached
+        window?.window?.decorView?.rootWindowInsets?.let { pad(f, it) }
+        f.post { f.requestApplyInsets() }
         root = f
         restyle()
         return f
     }
 
     override fun onEvaluateFullscreenMode() = false
+
+    /** Room under the keys for the navigation bar, which newer Android draws over the keyboard. */
+    private fun pad(w: View, i: WindowInsets) {
+        val b = if (Build.VERSION.SDK_INT >= 30) i.getInsets(WindowInsets.Type.navigationBars() or WindowInsets.Type.captionBar()).bottom
+        else @Suppress("DEPRECATION") i.systemWindowInsetBottom
+        if (w.paddingBottom != b) w.setPadding(0, 0, 0, b)
+    }
 
     override fun onConfigurationChanged(c: Configuration) { super.onConfigurationChanged(c); restyle() }
 
@@ -140,6 +146,7 @@ class GlassKeyboardService : InputMethodService(), Actions, PanelHost {
         v.setLook(look)
         v.setKeys(lang = typist.lang, languageCount = prefs.languageList.size)
         root?.setBackgroundColor(look.bottom)
+        root?.requestApplyInsets()
         window?.window?.let { w ->
             @Suppress("DEPRECATION")
             w.navigationBarColor = look.bottom

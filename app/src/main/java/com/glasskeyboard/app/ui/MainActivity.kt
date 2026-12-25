@@ -281,7 +281,8 @@ private val WHEN = listOf(0 to "Light and dark", 1 to "Light only", 2 to "Dark o
 
 @Composable
 private fun ThemePage(p: Prefs) {
-    val dark = Look.isDark(LocalContext.current, p)
+    val c = LocalContext.current
+    val dark = Look.isDark(c, p)
     val photo = picturePicker(1600, false, { p.photoFile }) { p.photo = true; p.pitchBlack = false; p.touch() }
     Group("Mode") {
         row { ChoiceRow(null, listOf(0 to "Follow phone", 1 to "Light", 2 to "Dark"), p.mode) { p.mode = it } }
@@ -289,7 +290,6 @@ private fun ThemePage(p: Prefs) {
         if (p.pitchBlack) row { SwitchRow(null, "Black keys", "Keys black too, with no tint. Their border shows where they are (Keys → Border)", p.blackKeys) { p.blackKeys = it } }
     }
     Group("Day and night") {
-        val c = LocalContext.current
         row { SwitchRow(Icons.Rounded.Brightness4, "Change with day and night", "The day theme when your phone is light, the night theme when it is dark (Mode: Follow phone). Changes you make go with the theme in use.", p.dayNight) { p.dayNight = it } }
         row { LinkRow(Icons.Rounded.LightMode, "Save as day theme", if (p.hasTheme("day")) "Saved. Tap to save the look you have now instead" else "Saves the whole look as it is now") { p.saveTheme("day"); Toast.makeText(c, "Day theme saved", Toast.LENGTH_SHORT).show() } }
         row { LinkRow(Icons.Rounded.DarkMode, "Save as night theme", if (p.hasTheme("night")) "Saved. Tap to save the look you have now instead" else "Saves the whole look as it is now") { p.saveTheme("night"); Toast.makeText(c, "Night theme saved", Toast.LENGTH_SHORT).show() } }

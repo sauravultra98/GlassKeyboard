@@ -5,6 +5,7 @@
 - **Day and night themes**: save the whole look as a day theme and a night theme; the keyboard changes between them when your phone turns light or dark (Settings → Theme → Day and night)
 - **Key popup like Gboard**: a rounded box in the key's colour just above the key
 - **Glass and 3D for light or dark only**: choose Light and dark, Light only or Dark only for each
+- **Switching between light and dark no longer cuts off the bottom of the keyboard**
 
 ## v1.9.0
 
