@@ -64,13 +64,19 @@ class UserWords(private val file: File?) {
 /** What the suggestion bar shows. When [auto] is set, space replaces the typed word with it. */
 class Suggestions(val typed: String, val words: List<String>, val auto: String? = null)
 
-/** Puts the dictionary, the learned words and the keyboard's shape together. */
-class Suggester(val lang: Lang, val dict: Dictionary, val user: UserWords, @Volatile var keys: KeyMap) {
+/** Puts the dictionary, the learned words and the keyboard's shape together.
+ *  [extras]: dictionaries of the other chosen languages in the same alphabet, used together with the main one. */
+class Suggester(val lang: Lang, val dict: Dictionary, val user: UserWords, @Volatile var keys: KeyMap, val extras: List<Dictionary> = emptyList()) {
 
-    fun known(w: String) = dict.strengthOf(w) > 1 || user.strengthOf(w) > 0
+    private fun strength(w: String) = maxOf(dict.strengthOf(w), extras.maxOfOrNull { it.strengthOf(w) } ?: 0)
+    private fun nextWords(prev: String) =
+        if (extras.isEmpty()) dict.nextWords(prev) else (dict.nextWords(prev) + extras.flatMap { it.nextWords(prev) }).distinctBy { it.lowercase() }
+
+    fun inDictionary(w: String) = strength(w) > 1
+    fun known(w: String) = inDictionary(w) || user.strengthOf(w) > 0
 
     private fun context(prev: String?): (String) -> Float {
-        val n = dict.nextWords(prev ?: "^")
+        val n = nextWords(prev ?: "^")
         val u = if (prev == null) emptyMap() else user.next(prev)
         return { w ->
             val i = n.indexOfFirst { it.equals(w, true) }
@@ -80,7 +86,7 @@ class Suggester(val lang: Lang, val dict: Dictionary, val user: UserWords, @Vola
 
     fun next(prev: String?): List<String> {
         val u = if (prev == null) emptyList() else user.next(prev).entries.filter { it.value >= 2 }.sortedByDescending { it.value }.map { it.key }
-        return (u + dict.nextWords(prev ?: "^")).distinctBy { it.lowercase() }.take(3)
+        return (u + nextWords(prev ?: "^")).distinctBy { it.lowercase() }.take(3)
     }
 
     fun suggest(typed: String, prev: String?, correct: Boolean, personal: Boolean = true): Suggestions {
@@ -95,14 +101,19 @@ class Suggester(val lang: Lang, val dict: Dictionary, val user: UserWords, @Vola
         dict.complete(typed, 6).forEach(::add)
         dict.correct(typed, keys::near).forEach(::add)
         if (personal) user.complete(typed).forEach(::add)
+        // The other languages: a little behind the main one, so it wins a tie
+        for (x in extras) {
+            x.complete(typed, 4).forEach { add(Hit(it.word, it.strength - 6, it.cost)) }
+            x.correct(typed, keys::near).forEach { add(Hit(it.word, it.strength - 6, it.cost)) }
+        }
 
-        val real = maxOf(dict.strengthOf(typed), user.strengthOf(typed))
+        val real = maxOf(strength(typed), user.strengthOf(typed))
         val ranked = score.entries.sortedByDescending { it.value }.map { it.key }
         val caps = Caps.of(typed, lang)
         fun shape(w: String) = caps.apply(w, lang)
 
         var auto: String? = null
-        val fix = dict.fix(typed)
+        val fix = dict.fix(typed) ?: extras.firstNotNullOfOrNull { it.fix(typed) }
         val oddCaps = typed.drop(1).any { it.isUpperCase() } && !typed.all { !it.isLetter() || it.isUpperCase() }
         if (correct && !oddCaps && typed.none { it.isDigit() }) {
             if (fix != null) auto = shape(fix)
@@ -118,7 +129,7 @@ class Suggester(val lang: Lang, val dict: Dictionary, val user: UserWords, @Vola
                 // A capital in the middle of a sentence is probably a name
                 val name = typed[0].isUpperCase() && prev != null && lang.cased
                 if (b != null && (!name || cost.getValue(b) < 0.3f)) auto = shape(b)
-            } else dict.properCase(typed)?.let { p -> if (p != typed && typed == typed.lowercase(lang.locale) && dict.strengthOf(typed) >= user.strengthOf(typed)) auto = p }
+            } else dict.properCase(typed)?.let { p -> if (p != typed && typed == typed.lowercase(lang.locale) && strength(typed) >= user.strengthOf(typed)) auto = p }
             if (auto == typed) auto = null
         }
         val out = ArrayList<String>()
@@ -131,8 +142,14 @@ class Suggester(val lang: Lang, val dict: Dictionary, val user: UserWords, @Vola
 
     private fun maxCost(n: Int) = when { n <= 2 -> 0.6f; n <= 3 -> 0.8f; n <= 4 -> 1.05f; n <= 7 -> 1.4f; else -> 1.9f }
 
-    fun swipe(xs: FloatArray, ys: FloatArray, prev: String?, personal: Boolean): List<String> =
-        Swipe.decode(dict, if (personal) user.list() else emptyList(), keys, xs, ys, context(prev)).map { it.word }
+    fun swipe(xs: FloatArray, ys: FloatArray, prev: String?, personal: Boolean): List<String> {
+        val bonus = context(prev)
+        val main = Swipe.decode(dict, if (personal) user.list() else emptyList(), keys, xs, ys, bonus)
+        if (extras.isEmpty()) return main.map { it.word }
+        // Each language guesses on its own; the best guesses of all, the main language first on a tie
+        val all = main + extras.flatMap { x -> Swipe.decode(x, emptyList(), keys, xs, ys, bonus).map { Swipe.Guess(it.word, it.score - 0.01f) } }
+        return all.sortedByDescending { it.score }.map { it.word }.distinctBy { it.lowercase() }.take(6)
+    }
 }
 
 /** How a word is written with capitals, to write its replacement the same way. */

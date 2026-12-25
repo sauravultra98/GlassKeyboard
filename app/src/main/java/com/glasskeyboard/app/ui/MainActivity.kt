@@ -305,7 +305,13 @@ private fun ThemePage(p: Prefs) {
         if (p.photo) {
             row { SliderRow("Photo blur", p.photoBlur) { p.photoBlur = it } }
             row { SliderRow(if (dark) "Darken the photo" else "Lighten the photo", p.photoDim, 0..90) { p.photoDim = it } }
-        } else row { SliderRow("Glow", p.glow, hint = "The soft colours behind the glass") { p.glow = it } }
+        } else {
+            row { SwitchRow(null, "Plain colour", "One colour behind the keys instead of the soft glows", p.plain) { p.plain = it } }
+            if (p.plain) {
+                row { ColourRow("In light mode", p.plainLight, false, "White, light grey or any colour") { p.plainLight = it } }
+                row { ColourRow("In dark mode", p.plainDark, false, "Black, dark grey or any colour") { p.plainDark = it } }
+            } else row { SliderRow("Glow", p.glow, hint = "The soft colours behind the glass") { p.glow = it } }
+        }
     }
     Group("Colour") {
         row { ChoiceRow("Colour from", listOf(0 to "The theme", 1 to "Wallpaper (Monet)", 2 to "My own"), p.colorSource) { p.colorSource = it } }
@@ -323,6 +329,7 @@ private fun KeysPage(p: Prefs) {
     Group("Shape") {
         row { ChoiceRow(null, SHAPES, p.shape) { p.shape = it } }
         if (p.shape in listOf("rounded", "squircle", "leaf", "cut")) row { SliderRow("Roundness", p.roundness) { p.roundness = it } }
+        row { SwitchRow(null, "Round coloured keys", "Shift, delete, enter and the others fully round", p.roundAccent) { p.roundAccent = it } }
         row { SliderRow("Space between keys", p.gap) { p.gap = it } }
         row { ChoiceRow("Keyboard height", HEIGHTS, HEIGHTS.minByOrNull { kotlin.math.abs(it.first - p.height) }!!.first) { p.height = it } }
         row { SliderRow("Fine height", p.height, 75..140) { p.height = it } }
@@ -339,7 +346,7 @@ private fun KeysPage(p: Prefs) {
         row { SliderRow("Shadow", p.shadow) { p.shadow = it } }
     }
     Group("Border") {
-        row { SliderRow("Thickness", p.border) { p.border = it } }
+        row { SliderRow("Thickness", p.border, 0..200, "From none to extra thick") { p.border = it } }
         if (p.border > 0) {
             row { ChoiceRow("Style", listOf(0 to "Glass edge", 1 to "Solid line", 2 to "Glow"), p.borderStyle) { p.borderStyle = it } }
             row { ChoiceRow("On", listOf(0 to "Every key", 1 to "Letter keys", 2 to "Coloured keys"), p.borderOn) { p.borderOn = it } }
@@ -350,6 +357,10 @@ private fun KeysPage(p: Prefs) {
     Group("Colours") {
         row { ChoiceRow("Shift, delete, enter", listOf(0 to "Filled", 1 to "Tinted glass", 2 to "Like the others"), p.special) { p.special = it } }
         row { ColourRow("Key colour", p.keyColor, true) { p.keyColor = it } }
+        if (p.keyColor == 0) {
+            row { SliderRow("Key darkness in dark mode", p.keyDark, hint = "100 is black") { p.keyDark = it } }
+            row { SliderRow("Key greyness in light mode", p.keyLight, hint = "0 is white") { p.keyLight = it } }
+        }
         row { ColourRow("Letter colour", p.textColor, true) { p.textColor = it } }
     }
     val fontPick = fontPicker(p)
@@ -372,7 +383,8 @@ private fun SpacePage(p: Prefs) {
             OutlinedTextField(t, { t = it.take(24); p.logoText = t }, Modifier.fillMaxWidth().padding(14.dp), label = { Text("Text on the space bar") }, singleLine = true)
         }
         if (p.logo == "picture") row { LinkRow(Icons.Rounded.Image, "Choose another picture") { logo() } }
-        if (p.logo != "none" && p.logo != "language") row { SwitchRow(null, if (p.logo == "google") "Round plate" else "Glass badge", "A round plate with a border behind the logo", p.badge) { p.badge = it } }
+        if (p.logo != "none" && p.logo != "language") row { SwitchRow(null, if (p.logo == "google") "Round plate" else "Glass badge", "A round plate behind the logo", p.badge) { p.badge = it } }
+        if (p.badge && p.logo != "none" && p.logo != "language") row { ChoiceRow("Plate", listOf(0 to "Glass", 1 to "Filled", 2 to "Outline"), p.badgeStyle) { p.badgeStyle = it } }
         if (p.logo != "none" && p.logo != "picture" && p.logo != "google") row { ColourRow("Logo colour", p.logoColor, true) { p.logoColor = it } }
     }
     Group("Background") {
@@ -384,6 +396,7 @@ private fun SpacePage(p: Prefs) {
 
 @Composable
 private fun IconsPage(p: Prefs) {
+    Group("Size") { row { SliderRow("Icon size", p.iconSize, 70..150, "Icons on the keys and in the top bar") { p.iconSize = it } } }
     Group("Icon packs") {
         for ((id, name) in PackIcons.packs) row {
             Column(Modifier.fillMaxWidth().clickable { p.icons = id }.padding(horizontal = 18.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -407,6 +420,7 @@ private fun LanguagesPage(p: Prefs) {
         if (p.language !in n) p.language = n[0]
     }
     Text("Switch with the button in the bar, or hold the space bar.", Modifier.padding(horizontal = 22.dp, vertical = 6.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+    Group(null) { row { SwitchRow(null, "Type in all of them at once", "Suggestions and swiping from every language here that uses the same letters, like English and Hinglish", p.multiLanguage) { p.multiLanguage = it } } }
     Group("In use") { for (id in p.languageList) row { Languages[id].let { l -> SwitchRow(null, l.name, l.english.takeIf { it != l.name }, true) { toggle(id) } } } }
     val rest = Languages.all.filter { it.id !in p.languageList }
     if (rest.isNotEmpty()) Group("Add") { for (l in rest) row { SwitchRow(null, l.name, l.english.takeIf { it != l.name }, false) { toggle(l.id) } } }
@@ -445,11 +459,13 @@ object Learned { @Volatile var cleared = 0 }
 private fun LayoutPage(p: Prefs) {
     Group("Layout") {
         row { SwitchRow(null, "Number row", null, p.numberRow) { p.numberRow = it } }
+        row { SwitchRow(null, "Emoji key", "Next to the space bar; without it the space bar is wider", p.emojiKey) { p.emojiKey = it } }
         row { SwitchRow(null, "Corner symbols", "Hold a key to type them, shown or not", p.hints) { p.hints = it } }
         row { SwitchRow(null, "Letter bubble", "Shows the letter above your finger", p.popup) { p.popup = it } }
         row { ChoiceRow("One hand", listOf(-1 to "Left", 0 to "Off", 1 to "Right"), p.oneHand) { p.oneHand = it } }
         row { SliderRow("Hold time", p.holdMs, 180..700, "Before a held key shows its symbols", " ms") { p.holdMs = it } }
     }
+    Group("Top bar") { row { ToolsRow(p) } }
 }
 
 @Composable
@@ -594,4 +610,35 @@ private fun fontPicker(p: Prefs): () -> Unit {
         }
     }
     return { pick.launch(arrayOf("font/*", "application/x-font-ttf", "application/x-font-otf", "application/vnd.ms-opentype", "application/octet-stream")) }
+}
+
+/** Picks the buttons of the keyboard's top bar, in the order tapped, at most five. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ToolsRow(p: Prefs) {
+    val c = LocalContext.current
+    val chosen = p.tools.split(",").filter { it in com.glasskeyboard.app.keyboard.Toolbar.icons }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp)) {
+        Text("Buttons between the grid and the microphone", style = MaterialTheme.typography.bodyLarge)
+        Text("${chosen.size} of ${com.glasskeyboard.app.keyboard.Toolbar.MAX} chosen. The grid button always shows the rest.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        FlowRow(Modifier.padding(top = 9.dp), horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            for ((id, icon) in com.glasskeyboard.app.keyboard.Toolbar.icons) {
+                val on = id in chosen
+                Row(
+                    Modifier.clip(RoundedCornerShape(18.dp)).background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest)
+                        .clickable {
+                            when {
+                                on -> p.tools = (chosen - id).joinToString(",")
+                                chosen.size >= com.glasskeyboard.app.keyboard.Toolbar.MAX -> Toast.makeText(c, "Five at most: take one off first", Toast.LENGTH_SHORT).show()
+                                else -> p.tools = (chosen + id).joinToString(",")
+                            }
+                        }.padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PackIconImage(p.icons, icon, 18)
+                    Text(com.glasskeyboard.app.keyboard.Toolbar.names[id] ?: id, Modifier.padding(start = 6.dp), color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+    }
 }

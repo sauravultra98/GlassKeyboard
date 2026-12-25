@@ -70,10 +70,11 @@ def subpaths(d):
 
 
 def plumpy(p):
-    """Two-tone: the outer body soft, the details inside it solid (Phosphor's filled icons, split)."""
+    """Two-tone: the outer body soft (0.45), the pieces after it marked -1. The app draws the pieces that sit inside the body white
+    (the details) and the others like the body (Icons.kt)."""
     box, ps = pho("fill", p)
     parts = [s for o, d in ps for s in subpaths(d)]
-    return box, [("1", parts[0])] if len(parts) == 1 else [("0.4", parts[0])] + [("1", s) for s in parts[1:]]
+    return box, [("1", parts[0])] if len(parts) == 1 else [("0.45", parts[0])] + [("-1", s) for s in parts[1:]]
 
 
 def one(job):

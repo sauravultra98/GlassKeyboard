@@ -1,5 +1,20 @@
 # Changelog
 
+## v1.2.0
+
+- **Settings switches** now flip as soon as you tap them
+- **Plain background**: white, black or any colour, chosen for light and dark mode
+- **Top bar**: pick up to five buttons between the grid and the microphone
+- **Plumpy icons** reworked: a soft body with white details, in light and dark
+- **Icon size** for the keys and the top bar
+- **Emoji key** can be hidden for a wider space bar
+- **Border thickness** from none to extra thick
+- **Key shade**: how dark the keys are in dark mode, and how grey in light mode
+- **Resize from the keyboard**: Resize in the tools grid (or the top bar), then drag
+- **Several languages at once**: suggestions and swiping from all your languages in the same letters, like English with Hinglish
+- **Space bar plate**: glass, filled or outline
+- **Round coloured keys**: shift, delete, enter and the others fully round
+
 ## v1.1.0
 
 Thicker glass and many more ways to make it yours.

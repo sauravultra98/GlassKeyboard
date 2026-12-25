@@ -52,6 +52,19 @@ class EngineTest {
         for (w in "kya hai nahi mujhe tumhe acha theek kaise kar raha ho bhai thank you".split(" ")) assertNull(w, h.suggest(w, null, true).auto)
     }
 
+    @Test fun severalLanguagesAtOnce() {
+        assertTrue(Languages.sameAlphabet(Languages["en"], Languages["hinglish"]))
+        assertTrue(Languages.sameAlphabet(Languages["ar"], Languages["ur"]))
+        assertFalse(Languages.sameAlphabet(Languages["en"], Languages["hi"]))
+        val en = Languages["en"]
+        val both = Suggester(en, dict("en"), UserWords(null), keys(en), listOf(dict("hinglish")))
+        // Hinglish words are known, so they are not "corrected" into English ones
+        for (w in "kya nahi mujhe theek kaise".split(" ")) assertNull(w, both.suggest(w, null, true).auto)
+        // English still corrects as before
+        assertEquals("the", both.suggest("teh", null, true).auto)
+        assertTrue(both.suggest("muj", null, false).words.toString(), both.suggest("muj", null, false).words.any { it.startsWith("muj") && it != "muj" })
+    }
+
     @Test fun learns() {
         val f = File.createTempFile("glass", ".txt")
         val u = UserWords(f)

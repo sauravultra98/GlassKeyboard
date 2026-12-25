@@ -194,7 +194,8 @@ class Panels(private val context: Context, private val look: Look, private val h
         val list = listOf(
             T("clip", "clip", "Clipboard"), T("edit", "edit", "Edit text"), T("palette", "palette", "Themes"), T("languages", "globe", "Languages"),
             T("one", "hand", "One hand", p.oneHand != 0), T("numbers", "numbers", "Number row", p.numberRow), T("dark", "moon", "Dark", look.dark), T("translate", "translate", "Translate"),
-            T("sticker", "sticker", "Stickers"), T("undo", "undo", "Undo"), T("redo", "redo", "Redo"), T("gear", "gear", "Settings"),
+            T("sticker", "sticker", "Stickers"), T("undo", "undo", "Undo"), T("redo", "redo", "Redo"), T("resize", "height", "Resize"),
+            T("gear", "gear", "Settings"),
         )
         val columns = if (context.resources.configuration.screenWidthDp > 560) 6 else 4
         return scroll(grid(columns, list.map { t ->

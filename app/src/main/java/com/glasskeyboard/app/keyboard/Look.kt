@@ -84,9 +84,11 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
         val full = ColorUtils.HSLToColor(floatArrayOf(hsl[0], min(hsl[1], if (dark) .55f else .75f), if (dark) own[2] + .05f else own[2] - .04f))
         return ColorUtils.setAlphaComponent(ColorUtils.blendARGB(ColorUtils.setAlphaComponent(c, 255), full, t * most), Color.alpha(c))
     }
-    val top = if (black) Color.BLACK else tint(pal.top, 1f)
-    val bottom = if (black) Color.BLACK else tint(pal.bottom, 1f)
-    private val glows = if (black) emptyList() else pal.glows.mapIndexed { i, g ->
+    /** A plain colour behind the keys, chosen for light and for dark. */
+    private val plain = p.plain && !black
+    val top = if (black) Color.BLACK else if (plain) (if (dark) p.plainDark else p.plainLight) else tint(pal.top, 1f)
+    val bottom = if (plain) top else if (black) Color.BLACK else tint(pal.bottom, 1f)
+    private val glows = if (black || plain) emptyList() else pal.glows.mapIndexed { i, g ->
         val m = monet
         if (m != null) Glow(ColorUtils.setAlphaComponent(m[i % 3], Color.alpha(g.color)), g.x, g.y, g.r) else Glow(tint(g.color, .92f), g.x, g.y, g.r)
     }
@@ -98,7 +100,8 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
     /** Keys that let nothing through: glass off, or black keys. */
     private val opaque = !p.glassOn || blackKeys
     private val keyBase = if (p.keyColor != 0) p.keyColor else if (blackKeys) Color.BLACK
-        else if (dark) tint(if (black) 0xFF303030.toInt() else 0xFF3C3C3A.toInt(), .7f) else tint(0xFFFBFFFF.toInt(), .35f)
+        else if (dark) tint(grey(0x4A * (1f - p.keyDark / 100f) * (if (black) .8f else 1f)), .7f)
+        else tint(ColorUtils.blendARGB(0xFFFBFFFF.toInt(), 0xFFC4CACD.toInt(), p.keyLight / 100f), .35f)
     /** Glass level: how much of the background shows through. */
     val keyFill: Int = if (opaque) ColorUtils.setAlphaComponent(keyBase, 255)
         else ColorUtils.setAlphaComponent(keyBase, (255 * (if (dark) 1f - clear * .92f else 1f - clear * .95f)).toInt())
@@ -287,6 +290,7 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
 
     private fun white(a: Float) = ColorUtils.setAlphaComponent(Color.WHITE, (255 * a).toInt().coerceIn(0, 255))
     private fun shade(a: Float) = ColorUtils.setAlphaComponent(Color.BLACK, (255 * a).toInt().coerceIn(0, 255))
+    private fun grey(level: Float) = level.toInt().coerceIn(0, 255).let { Color.rgb(it, it, it) }
 
     /** The outline of a key. [round] keys (?123, enter, space) stay fully round in the rounded shapes. */
     fun shape(r: RectF, round: Boolean = false, letter: Boolean = false): Path {

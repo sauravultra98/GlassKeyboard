@@ -93,6 +93,12 @@ object Languages {
     operator fun get(id: String): Lang = byId[id] ?: all[0]
     fun has(id: String) = id in byId
 
+    /** Written in the same letters (Latin, Devanagari, Arabic...), so one keyboard types both. */
+    fun sameAlphabet(a: Lang, b: Lang): Boolean {
+        fun script(l: Lang) = l.rows.flatten().firstNotNullOfOrNull { s -> s.firstOrNull { it.isLetter() } }?.let { Character.UnicodeScript.of(it.code) }
+        return script(a) == script(b)
+    }
+
     /** Corner symbols by key position, as on the design picture. */
     val hints = listOf(
         listOf("%", "\\", "|", "=", "[", "]", "<", ">", "{", "}", "~", "^"),
