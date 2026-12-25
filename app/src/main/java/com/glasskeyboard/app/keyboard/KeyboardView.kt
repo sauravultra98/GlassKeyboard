@@ -274,9 +274,10 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
             val w = min(h * 1.2f, (r.width() - h * 1.2f - field) / words.size.coerceAtLeast(1))
             words.forEachIndexed { i, s -> l.add(Item(at(r.left + h + field + w * i, w), "word", text = s, word = i)) }
         } else if (words.isNotEmpty() && !showTools) {
+            val mic = if (p.barMic) h else 0f
             l.add(Item(at(r.left, h), "tools", "back"))
-            l.add(Item(at(r.right - h, h), "mic", "mic"))
-            val w = (r.width() - h * 2) / 3
+            if (p.barMic) l.add(Item(at(r.right - h, h), "mic", "mic"))
+            val w = (r.width() - h - mic) / 3
             // The word that space will write sits in the middle
             words.take(3).forEachIndexed { i, s -> l.add(Item(at(r.left + h + w * MIDDLE[i], w), "word", text = s, word = i)) }
         } else {
@@ -284,12 +285,15 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
             val tools = ArrayList(p.tools.split(",").filter { it in Toolbar.icons }.distinct().take(Toolbar.MAX))
             if (languageCount > 1 && "language" !in tools && tools.size < Toolbar.MAX) tools.add(minOf(3, tools.size), "language")
             if (languageCount <= 1) tools.remove("language")
-            l.add(Item(at(r.left, h), "grid", "grid"))
-            l.add(Item(at(r.right - h, h), "mic", "mic"))
-            val w = (r.width() - h * 2) / tools.size.coerceAtLeast(1)
+            // The grid and the microphone can be taken off too; the others then share their room
+            val grid = if (p.barGrid) h else 0f
+            val mic = if (p.barMic) h else 0f
+            if (p.barGrid) l.add(Item(at(r.left, h), "grid", "grid"))
+            if (p.barMic) l.add(Item(at(r.right - h, h), "mic", "mic"))
+            val w = (r.width() - grid - mic) / tools.size.coerceAtLeast(1)
             tools.forEachIndexed { i, s ->
                 val name = s == "language"
-                l.add(Item(at(r.left + h + w * i, w), s, if (name) null else Toolbar.icons[s], if (name) lang.short else null))
+                l.add(Item(at(r.left + grid + w * i, w), s, if (name) null else Toolbar.icons[s], if (name) lang.short else null))
             }
         }
         bar = l
@@ -517,12 +521,19 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
         if (f.swiping || f.done && f.choices.isEmpty()) return
         if (f.choices.isEmpty()) {
             if (!p.popup || k.act != null || hidden) return
-            val w = maxOf(k.r.width() * 1.25f, 44 * u); val h = 50 * u
+            // A tall bubble growing out of the key: the letter big above the finger, joined to the key by a neck
+            val w = maxOf(k.r.width() * 1.3f, 46 * u); val h = 58 * u
             val x = k.r.centerX().coerceIn(w / 2 + 2 * u, width - w / 2 - 2 * u)
-            val top = (k.r.top - h - 5 * u).coerceAtLeast(u)
+            val top = (k.r.top - h + 4 * u).coerceAtLeast(u)
             val r = RectF(x - w / 2, top, x + w / 2, top + h)
-            look.glass(c, look.pill(r, 16 * u), r, look.float)
-            drawText(c, if (shift > 0 && page == "abc") k.upper else k.out, x, r.centerY(), 28 * u, look.text, w - 8 * u)
+            val neck = RectF(k.r.left + 1 * u, r.centerY(), k.r.right - 1 * u, k.r.bottom)
+            val shape = Path().apply {
+                addRoundRect(r, 18 * u, 18 * u, Path.Direction.CW)
+                op(Path().apply { addRoundRect(neck, 12 * u, 12 * u, Path.Direction.CW) }, Path.Op.UNION)
+            }
+            val all = RectF(minOf(r.left, neck.left), r.top, maxOf(r.right, neck.right), neck.bottom)
+            look.glass(c, shape, all, ColorUtils.setAlphaComponent(look.float, 255))
+            drawText(c, if (shift > 0 && page == "abc") k.upper else k.out, x, r.top + h * .48f, 32 * u, look.text, w - 8 * u)
             return
         }
         val r = f.box
@@ -713,6 +724,8 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
             }
             null -> {
                 if (!k.letter || k.digit || page != "abc" || !p.swipe || !canSwipe || fingers.size() > 1) return
+                // A finger on its way somewhere is a swipe starting, not a hold: no symbol menu, even when it starts slowly
+                if (hypot(x - f.x0, y - f.y0) > stepX * .35f) timer.removeCallbacks(f.hold)
                 if (hypot(x - f.xs.last(), y - f.ys.last()) > 1.5f * dp) { f.xs.add(x); f.ys.add(y) }
                 if (!f.swiping && hypot(x - f.x0, y - f.y0) > stepX * .85f && !k.r.contains(x, y)) { f.swiping = true; timer.removeCallbacks(f.hold) }
                 if (f.swiping) invalidate()

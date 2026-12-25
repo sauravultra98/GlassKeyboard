@@ -82,7 +82,7 @@ class KeyboardTest {
         typist.begin(info)
         sync()
     }
-    private fun sync() { if (!::v.isInitialized) return; v.setKeys(lang = typist.lang, shift = typist.shift); v.canSwipe = typist.predictive; typist.suggestions.let { v.setBar(it.words, it.auto != null) } }
+    private fun sync() { if (!::v.isInitialized) return; v.setKeys(lang = typist.lang, shift = typist.shift); v.canSwipe = typist.swipeable; typist.suggestions.let { v.setBar(it.words, it.auto != null) } }
     private fun lay(v: View, w: Int = 1080) { v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)); v.layout(0, 0, v.measuredWidth, v.measuredHeight) }
 
     private var t = 1000L
@@ -141,6 +141,26 @@ class KeyboardTest {
         tap("delete"); assertEquals("delete removes a swiped word", "Hello how are ", text)
         swipe("they"); tap("?"  .let { if (v.find(it) == null) "." else it }); assertEquals("Hello how are they.", text)
         write("x"); assertEquals("Hello how are they.x", text.lowercase().replaceFirst("h", "H"))
+    }
+
+    @Test fun emojiSuggestion() {
+        typist.emojiFor = { if (it.equals("pizza", true)) "🍕" else null }
+        write("pizza")
+        val i = typist.suggestions.words.indexOf("🍕")
+        assertTrue(typist.suggestions.words.toString(), i >= 0)
+        typist.pick(i)
+        assertEquals("Pizza 🍕 ", text)
+    }
+
+    @Test fun slowSwipeStart() {
+        // The finger leaves "h" slowly, longer than the hold time, before drawing the rest: still a swipe, no symbol menu
+        val pts = "hello".map { v.find(it.toString())!! }
+        touch(MotionEvent.ACTION_DOWN, pts[0].first, pts[0].second)
+        for (k in 1..6) { touch(MotionEvent.ACTION_MOVE, pts[0].first + (pts[1].first - pts[0].first) * k / 12, pts[0].second + (pts[1].second - pts[0].second) * k / 12); shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(120)) }
+        for (k in 7..12) touch(MotionEvent.ACTION_MOVE, pts[0].first + (pts[1].first - pts[0].first) * k / 12, pts[0].second + (pts[1].second - pts[0].second) * k / 12)
+        for (i in 2 until pts.size) for (k in 1..12) touch(MotionEvent.ACTION_MOVE, pts[i - 1].first + (pts[i].first - pts[i - 1].first) * k / 12, pts[i - 1].second + (pts[i].second - pts[i - 1].second) * k / 12)
+        touch(MotionEvent.ACTION_UP, pts.last().first, pts.last().second)
+        assertEquals("Hello", text)
     }
 
     @Test fun holdsSymbolsAndShift() {
@@ -203,6 +223,9 @@ class KeyboardTest {
         look("plain_white_plumpy", false) { plain = true; icons = "plumpy"; logo = "google"; badgeStyle = 1; roundAccent = true; emojiKey = false; iconSize = 120 }
         look("plain_black_plumpy", true) { plain = true; icons = "plumpy"; keyDark = 70; badgeStyle = 2; logo = "smile"; tools = "clip,emoji,translate,undo" }
         look("light_grey_keys", false) { keyLight = 60; border = 8; icons = "plumpy" }
+        look("plumpy_light_no_ends", false) { icons = "plumpy"; barGrid = false; barMic = false; border = -100 }
+        look("plumpy_dark", true) { icons = "plumpy" }
+        look("popup", false) {}; v.find("g")!!.let { (x, y) -> touch(MotionEvent.ACTION_DOWN, x, y); shot("look_popup_g"); touch(MotionEvent.ACTION_UP, x, y) }
         look("resize", false) {}; v.startResize(); lay(v); shot("look_resize_mode"); v.stopResize()
         // A photo behind the glass
         val photo = Bitmap.createBitmap(900, 900, Bitmap.Config.ARGB_8888)

@@ -69,6 +69,16 @@ def subpaths(d):
     return out
 
 
+# Plumpy keys drawn for this app, after the design picture: shift and caps a round button with a chevron, delete a tag with an x,
+# enter a two-tone arrow (256 box)
+PLUMPY_OWN = {
+    "shift": [("0.45", "M128,24a104,104,0,1,1,0,208a104,104,0,1,1,0,-208Z"), ("-1", "M76.7,140.7L128,89.4L179.3,140.7a13,13,0,0,1-18.4,18.4L128,126.2L95.1,159.1a13,13,0,0,1-18.4-18.4Z")],
+    "caps": [("0.45", "M128,24a104,104,0,1,1,0,208a104,104,0,1,1,0,-208Z"), ("-1", "M76.7,126.7L128,75.4L179.3,126.7a13,13,0,0,1-18.4,18.4L128,112.2L95.1,145.1a13,13,0,0,1-18.4-18.4Z"), ("-1", "M88,166H168a13,13,0,0,1,0,26H88a13,13,0,0,1,0-26Z")],
+    "del": [("0.45", "M92,48H208a24,24,0,0,1,24,24V184a24,24,0,0,1-24,24H92a16,16,0,0,1-12.2-5.6L22.6,138.4a16,16,0,0,1,0-20.8L79.8,53.6A16,16,0,0,1,92,48Z"), ("-1", "M130.3,94.7L181.3,145.7L165.7,161.3L114.7,110.3ZM165.7,94.7L181.3,110.3L130.3,161.3L114.7,145.7Z")],
+    "enter": [("0.45", "M24,156L104,96V216Z"), ("1", "M100,140H184V64a16,16,0,0,1,32,0V156a16,16,0,0,1-16,16H100Z")],
+}
+
+
 def plumpy(p):
     """Two-tone: the outer body soft (0.45), the pieces after it marked -1. The app draws the pieces that sit inside the body white
     (the details) and the others like the body (Icons.kt)."""
@@ -81,6 +91,7 @@ def one(job):
     pack, n = job; m, solid, p = N[n]
     try:
         if (pack, n) == ("glass", "sticker"): box, ps = "0 0 24", [("1", STICKER)]
+        elif pack == "plumpy" and n in PLUMPY_OWN: box, ps = "0 0 256", PLUMPY_OWN[n]
         elif pack == "plumpy": box, ps = plumpy(p)
         elif pack == "glass": box, ps = sym("rounded", m, solid)
         elif pack == "sharp": box, ps = sym("sharp", m, 1)
