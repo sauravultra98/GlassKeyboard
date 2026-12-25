@@ -55,7 +55,7 @@ class Prefs private constructor(context: Context) {
     var gap by int("gap", 50)
     var height by int("height", 104)
     var keyColor by int("key_color", 0)
-    var keyDark by int("key_dark", "key_black", "space_round", 19)              // dark mode: how black the keys are
+    var keyDark by int("key_dark", 19)              // dark mode: how black the keys are
     var keyBlack by int("key_black", 100)          // black keys: how black (100 = pure black)
     var spaceRound by int("space_round", -1)       // space bar corners, % of fully round; -1 = like the other keys
     var keyLight by int("key_light", 0)             // light mode: how grey the keys are (0 = white)
@@ -138,7 +138,7 @@ class Prefs private constructor(context: Context) {
 
     fun resetLook() {
         sp.edit().apply {
-            listOf("preset", "color_source", "accent", "accent_sat", "bar_buttons", "bar_fill", "bar_fill_centre", "tint", "accent_only", "monet_style", "monet_tint", "monet_level", "monet_accent", "pitch_black", "glow", "photo", "photo_dim", "photo_blur", "plain", "plain_light", "plain_dark", "key_dark", "key_light", "round_accent", "badge_style", "icon_size", "shape", "roundness", "glass_on", "black_keys", "glass", "frost",
+            listOf("preset", "color_source", "accent", "accent_sat", "bar_buttons", "bar_fill", "bar_fill_centre", "tint", "accent_only", "monet_style", "monet_tint", "monet_level", "monet_accent", "pitch_black", "glow", "photo", "photo_dim", "photo_blur", "plain", "plain_light", "plain_dark", "key_dark", "key_black", "space_round", "key_light", "round_accent", "badge_style", "icon_size", "shape", "roundness", "glass_on", "black_keys", "glass", "frost",
                 "shine", "border", "border_color", "border_alpha", "border_style", "border_on", "shadow", "depth", "gap", "height", "key_color", "text_color", "special", "font", "font_size", "font_bold", "bottom_space",
                 "logo", "logo_text", "logo_color", "badge", "space_fill", "space_color", "icons").forEach { remove(it) }
         }.apply()
