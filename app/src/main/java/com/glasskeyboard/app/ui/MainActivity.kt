@@ -110,6 +110,7 @@ class MainActivity : ComponentActivity() {
             val v by p.version.collectAsState()
             val dark = remember(v, resumed.intValue) { Look.isDark(this, p) }
             LaunchedEffect(dark) {
+                p.syncDayNight(dark)
                 val s = if (dark) SystemBarStyle.dark(0) else SystemBarStyle.light(0, 0)
                 enableEdgeToEdge(s, s)
             }
@@ -276,6 +277,8 @@ private fun savePicture(c: Context, uri: Uri, out: File, side: Int, png: Boolean
 }.getOrDefault(false)
 
 @OptIn(ExperimentalLayoutApi::class)
+private val WHEN = listOf(0 to "Light and dark", 1 to "Light only", 2 to "Dark only")
+
 @Composable
 private fun ThemePage(p: Prefs) {
     val dark = Look.isDark(LocalContext.current, p)
@@ -284,6 +287,14 @@ private fun ThemePage(p: Prefs) {
         row { ChoiceRow(null, listOf(0 to "Follow phone", 1 to "Light", 2 to "Dark"), p.mode) { p.mode = it } }
         row { SwitchRow(null, "Pitch black in dark", "A fully black background, best on OLED screens", p.pitchBlack) { p.pitchBlack = it } }
         if (p.pitchBlack) row { SwitchRow(null, "Black keys", "Keys black too, with no tint. Their border shows where they are (Keys → Border)", p.blackKeys) { p.blackKeys = it } }
+    }
+    Group("Day and night") {
+        val c = LocalContext.current
+        row { SwitchRow(Icons.Rounded.Brightness4, "Change with day and night", "The day theme when your phone is light, the night theme when it is dark (Mode: Follow phone). Changes you make go with the theme in use.", p.dayNight) { p.dayNight = it } }
+        row { LinkRow(Icons.Rounded.LightMode, "Save as day theme", if (p.hasTheme("day")) "Saved. Tap to save the look you have now instead" else "Saves the whole look as it is now") { p.saveTheme("day"); Toast.makeText(c, "Day theme saved", Toast.LENGTH_SHORT).show() } }
+        row { LinkRow(Icons.Rounded.DarkMode, "Save as night theme", if (p.hasTheme("night")) "Saved. Tap to save the look you have now instead" else "Saves the whole look as it is now") { p.saveTheme("night"); Toast.makeText(c, "Night theme saved", Toast.LENGTH_SHORT).show() } }
+        if (p.hasTheme("day")) row { LinkRow(Icons.Rounded.WbSunny, "Use the day theme now", null) { p.applyTheme("day") } }
+        if (p.hasTheme("night")) row { LinkRow(Icons.Rounded.NightsStay, "Use the night theme now", null) { p.applyTheme("night") } }
     }
     Group("Background") {
         row {
@@ -346,11 +357,13 @@ private fun KeysPage(p: Prefs) {
     Group("Glass") {
         row { SwitchRow(null, "Glass effect", "Off makes the keys solid, with nothing showing through", p.glassOn) { p.glassOn = it } }
         if (p.glassOn) {
+            row { ChoiceRow("Glass in", WHEN, p.glassWhen) { p.glassWhen = it } }
             row { SliderRow("Glass level", p.glass, hint = "How much of the background shows through") { p.glass = it } }
             row { SliderRow("Frost level", p.frost, hint = "How blurred and milky the glass is") { p.frost = it } }
         }
         row { SliderRow("Shine", p.shine, hint = "Light along the edges") { p.shine = it } }
         row { SliderRow("Depth", p.depth, hint = "How thick and raised the glass looks") { p.depth = it } }
+        if (p.depth > 0) row { ChoiceRow("3D in", WHEN, p.depthWhen) { p.depthWhen = it } }
         row { SliderRow("Shadow", p.shadow) { p.shadow = it } }
     }
     Group("Border") {

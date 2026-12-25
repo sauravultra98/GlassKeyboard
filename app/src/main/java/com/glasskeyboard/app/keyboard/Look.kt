@@ -100,7 +100,8 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
     /** Pitch black keys: black, solid, no tint. Only their border shows where they are. */
     val blackKeys = black && p.blackKeys
     /** Keys that let nothing through: glass off, or black keys. */
-    private val opaque = !p.glassOn || blackKeys
+    private val glassHere = p.glassWhen == 0 || (p.glassWhen == 2) == dark
+    private val opaque = !p.glassOn || !glassHere || blackKeys
     // Pitch black: the darkness slider has its full range there too (keys a little more solid, so it shows on black)
     private val keyBase = if (p.keyColor != 0) p.keyColor else if (blackKeys) grey(0x5A * (1f - p.keyBlack / 100f))
         else if (dark) tint(grey((if (black) 0x5A else 0x4A) * (1f - p.keyDark / 100f)), .7f)
@@ -126,7 +127,7 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
     /** Border below 0: the light along the edge and the dark rim fade too, down to keys with no edge at all (-100). */
     private val edgeLight = if (p.border < 0) (1f + p.border / 100f).coerceIn(0f, 1f) else 1f
     private val shadow = p.shadow / 100f
-    private val depth = p.depth / 100f
+    private val depth = if (p.depthWhen == 0 || (p.depthWhen == 2) == dark) p.depth / 100f else 0f
 
     fun accentFill() = when (spec) { 0 -> accent; 1 -> ColorUtils.setAlphaComponent(accent, if (dark) 90 else 70); else -> keyFill }
     fun accentText() = when (spec) { 0 -> onAccent; else -> ColorUtils.blendARGB(readable(accent), if (dark) Color.WHITE else Color.BLACK, if (dark) .5f else .2f) }

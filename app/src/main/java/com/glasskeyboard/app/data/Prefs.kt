@@ -40,6 +40,9 @@ class Prefs private constructor(context: Context) {
     // Keys
     var shape by string("shape", "rounded")
     var roundness by int("roundness", 53)
+    var glassWhen by int("glass_when", 0)         // glass in 0 light and dark, 1 light only, 2 dark only
+    var depthWhen by int("depth_when", 0)         // 3D depth in the same way
+    var dayNight by bool("day_night", false)       // the saved day theme when the phone is light, the night theme when dark
     var glassOn by bool("glass_on", true)           // off = solid keys, nothing shows through
     var blackKeys by bool("black_keys", false)      // with pitch black: keys black too, no tint
     var glass by int("glass", 45)
@@ -138,9 +141,7 @@ class Prefs private constructor(context: Context) {
 
     fun resetLook() {
         sp.edit().apply {
-            listOf("preset", "color_source", "accent", "accent_sat", "bar_buttons", "bar_fill", "bar_fill_centre", "tint", "accent_only", "monet_style", "monet_tint", "monet_level", "monet_accent", "pitch_black", "glow", "photo", "photo_dim", "photo_blur", "plain", "plain_light", "plain_dark", "key_dark", "key_black", "space_round", "key_light", "round_accent", "badge_style", "icon_size", "shape", "roundness", "glass_on", "black_keys", "glass", "frost",
-                "shine", "border", "border_color", "border_alpha", "border_style", "border_on", "shadow", "depth", "gap", "height", "key_color", "text_color", "special", "font", "font_size", "font_bold", "bottom_space",
-                "logo", "logo_text", "logo_color", "badge", "space_fill", "space_color", "icons").forEach { remove(it) }
+            LOOK.forEach { remove(it) }
         }.apply()
         touch()
     }
@@ -153,7 +154,47 @@ class Prefs private constructor(context: Context) {
     private fun bool(k: String, d: Boolean) = pref({ sp.getBoolean(k, d) }, { sp.edit().putBoolean(k, it).apply() })
     private fun string(k: String, d: String) = pref({ sp.getString(k, d) ?: d }, { sp.edit().putString(k, it).apply() })
 
+    // ---- Day and night themes: the whole look saved twice, put back when the phone turns light or dark ----
+
+    fun hasTheme(slot: String) = sp.contains("theme_$slot")
+
+    fun saveTheme(slot: String) {
+        val o = org.json.JSONObject()
+        for ((k, v) in sp.all) if (k in LOOK) o.put(k, when (v) { is Int -> "i$v"; is Boolean -> "b$v"; is Float -> "f$v"; is Long -> "l$v"; else -> "s$v" })
+        sp.edit().putString("theme_$slot", o.toString()).putString("theme_applied", slot).apply()
+        touch()
+    }
+
+    fun applyTheme(slot: String) {
+        val o = runCatching { org.json.JSONObject(sp.getString("theme_$slot", null) ?: return) }.getOrNull() ?: return
+        sp.edit().apply {
+            LOOK.forEach { remove(it) }
+            for (k in o.keys()) {
+                val s = o.getString(k); val v = s.drop(1)
+                when (s[0]) { 'i' -> putInt(k, v.toInt()); 'b' -> putBoolean(k, v.toBoolean()); 'f' -> putFloat(k, v.toFloat()); 'l' -> putLong(k, v.toLong()); else -> putString(k, v) }
+            }
+            putString("theme_applied", slot)
+        }.commit()
+        touch()
+    }
+
+    /** With day and night on: changes made since keep going with the theme they were made in, then the other one comes. */
+    fun syncDayNight(dark: Boolean): Boolean {
+        if (!dayNight) return false
+        val slot = if (dark) "night" else "day"
+        val now = sp.getString("theme_applied", "") ?: ""
+        if (now == slot || !hasTheme(slot)) return false
+        if (now.isNotEmpty()) saveTheme(now)
+        applyTheme(slot)
+        return true
+    }
+
     companion object {
+        /** Everything that makes up the look, for reset and for the saved day and night themes. */
+        val LOOK = listOf("preset", "color_source", "accent", "accent_sat", "bar_buttons", "bar_fill", "bar_fill_centre", "tint", "accent_only", "monet_style", "monet_tint", "monet_level", "monet_accent", "pitch_black", "glow", "photo", "photo_dim", "photo_blur", "plain", "plain_light", "plain_dark", "key_dark", "key_black", "space_round", "key_light", "round_accent", "badge_style", "icon_size", "shape", "roundness", "glass_on", "glass_when", "depth_when", "black_keys", "glass", "frost",
+                "shine", "border", "border_color", "border_alpha", "border_style", "border_on", "shadow", "depth", "gap", "height", "key_color", "text_color", "special", "font", "font_size", "font_bold", "bottom_space",
+                "logo", "logo_text", "logo_color", "badge", "space_fill", "space_color", "icons")
+
         @Volatile private var it: Prefs? = null
         fun get(context: Context): Prefs = it ?: synchronized(this) { it ?: Prefs(context.applicationContext).also { p -> it = p } }
     }

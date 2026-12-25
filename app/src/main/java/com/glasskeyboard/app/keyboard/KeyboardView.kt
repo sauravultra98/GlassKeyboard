@@ -550,19 +550,13 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
         if (f.swiping || f.done && f.choices.isEmpty()) return
         if (f.choices.isEmpty()) {
             if (!p.popup || k.act != null || hidden) return
-            // A tall bubble growing out of the key: the letter big above the finger, joined to the key by a neck
-            val w = maxOf(k.r.width() * 1.3f, 46 * u); val h = 58 * u
+            // Like Gboard: a rounded box of the key's own colour just above the key, the letter big in it
+            val w = maxOf(k.r.width(), 40 * u); val h = maxOf(k.r.height() * 1.12f, 50 * u)
             val x = k.r.centerX().coerceIn(w / 2 + 2 * u, width - w / 2 - 2 * u)
-            val top = (k.r.top - h + 4 * u).coerceAtLeast(u)
+            val top = (k.r.top - 4 * u - h).coerceAtLeast(u)
             val r = RectF(x - w / 2, top, x + w / 2, top + h)
-            val neck = RectF(k.r.left + 1 * u, r.centerY(), k.r.right - 1 * u, k.r.bottom)
-            val shape = Path().apply {
-                addRoundRect(r, 18 * u, 18 * u, Path.Direction.CW)
-                op(Path().apply { addRoundRect(neck, 12 * u, 12 * u, Path.Direction.CW) }, Path.Op.UNION)
-            }
-            val all = RectF(minOf(r.left, neck.left), r.top, maxOf(r.right, neck.right), neck.bottom)
-            look.glass(c, shape, all, ColorUtils.setAlphaComponent(look.float, 255))
-            drawText(c, if (shift > 0 && page == "abc") k.upper else k.out, x, r.top + h * .48f, 32 * u, look.text, w - 8 * u)
+            look.glass(c, look.pill(r, minOf(12 * u, w / 3)), r, ColorUtils.setAlphaComponent(look.float, 255), flat = true)
+            drawText(c, if (shift > 0 && page == "abc") k.upper else k.out, x, r.centerY(), 30 * u, look.text, w - 6 * u)
             return
         }
         val r = f.box
