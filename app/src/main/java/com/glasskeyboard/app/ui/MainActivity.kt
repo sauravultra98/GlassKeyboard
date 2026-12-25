@@ -309,7 +309,10 @@ private fun ThemePage(p: Prefs) {
     Group("Colour") {
         row { ChoiceRow("Colour from", listOf(0 to "The theme", 1 to "Wallpaper (Monet)", 2 to "My own"), p.colorSource) { p.colorSource = it } }
         if (p.colorSource == 2) row { ColourRow("My colour", p.accent, false) { p.accent = it } }
-        if (p.colorSource != 0) row { SliderRow("Intensity", p.tint, hint = "0 colours only the coloured keys, 100 the whole keyboard") { p.tint = it } }
+        if (p.colorSource != 0) row { ChoiceRow("Colour goes on", listOf(true to "Coloured keys only", false to "The whole keyboard"), p.accentOnly) { p.accentOnly = it } }
+        if (p.colorSource == 1 && !p.accentOnly && android.os.Build.VERSION.SDK_INT >= 31)
+            row { ChoiceRow("Monet colours", listOf(0 to "One colour", 1 to "Full palette"), p.monetStyle, "Full palette uses all of your wallpaper's colours for the glows") { p.monetStyle = it } }
+        if (p.colorSource != 0 && !p.accentOnly) row { SliderRow("Intensity", p.tint, hint = "How strongly the colour fills the keyboard") { p.tint = it } }
     }
     Group(null) { row { LinkRow(Icons.Rounded.RestartAlt, "Reset the look", "Theme, keys, space bar and icons back to the start") { p.resetLook() } } }
 }
@@ -320,20 +323,24 @@ private fun KeysPage(p: Prefs) {
         row { ChoiceRow(null, SHAPES, p.shape) { p.shape = it } }
         if (p.shape in listOf("rounded", "squircle", "leaf", "cut")) row { SliderRow("Roundness", p.roundness) { p.roundness = it } }
         row { SliderRow("Space between keys", p.gap) { p.gap = it } }
-        row { SliderRow("Height", p.height, 75..140) { p.height = it } }
+        row { ChoiceRow("Keyboard height", HEIGHTS, HEIGHTS.minByOrNull { kotlin.math.abs(it.first - p.height) }!!.first) { p.height = it } }
+        row { SliderRow("Fine height", p.height, 75..140) { p.height = it } }
         row { SliderRow("Space under the keyboard", p.bottomSpace, 0..60, unit = " dp") { p.bottomSpace = it } }
     }
     Group("Glass") {
         row { SliderRow("Glass level", p.glass, hint = "How much of the background shows through") { p.glass = it } }
         row { SliderRow("Frost level", p.frost, hint = "How blurred and milky the glass is") { p.frost = it } }
         row { SliderRow("Shine", p.shine, hint = "Light along the edges") { p.shine = it } }
+        row { SliderRow("Depth", p.depth, hint = "How thick and raised the glass looks") { p.depth = it } }
         row { SliderRow("Shadow", p.shadow) { p.shadow = it } }
     }
     Group("Border") {
         row { SliderRow("Thickness", p.border) { p.border = it } }
         if (p.border > 0) {
+            row { ChoiceRow("Style", listOf(0 to "Glass edge", 1 to "Solid line", 2 to "Glow"), p.borderStyle) { p.borderStyle = it } }
+            row { ChoiceRow("On", listOf(0 to "Every key", 1 to "Letter keys", 2 to "Coloured keys"), p.borderOn) { p.borderOn = it } }
             row { SliderRow("Strength", p.borderAlpha) { p.borderAlpha = it } }
-            row { ColourRow("Border colour", p.borderColor, true) { p.borderColor = it } }
+            row { ColourRow("Border colour", p.borderColor, true, if (p.borderStyle == 2) "Automatic uses the theme colour" else null) { p.borderColor = it } }
         }
     }
     Group("Colours") {
@@ -352,14 +359,14 @@ private fun SpacePage(p: Prefs) {
     val logo = picturePicker(512, true, { p.logoFile }) { p.logo = "picture"; p.touch() }
     val back = picturePicker(1200, false, { p.spaceFile }) { p.spaceFill = 3; p.touch() }
     Group("Logo") {
-        row { ChoiceRow(null, listOf("none" to "None") + PackIcons.logos + listOf("language" to "Language", "text" to "My text", "picture" to "My picture"), p.logo) { if (it == "picture" && !p.logoFile.exists()) logo() else p.logo = it } }
+        row { ChoiceRow(null, listOf("none" to "None", "google" to "G") + PackIcons.logos + listOf("language" to "Language", "text" to "My text", "picture" to "My picture"), p.logo) { if (it == "picture" && !p.logoFile.exists()) logo() else p.logo = it } }
         if (p.logo == "text") row {
             var t by remember { mutableStateOf(p.logoText) }
             OutlinedTextField(t, { t = it.take(24); p.logoText = t }, Modifier.fillMaxWidth().padding(14.dp), label = { Text("Text on the space bar") }, singleLine = true)
         }
         if (p.logo == "picture") row { LinkRow(Icons.Rounded.Image, "Choose another picture") { logo() } }
-        if (p.logo != "none" && p.logo != "language") row { SwitchRow(null, "Glass badge", "A small glass plate behind the logo", p.badge) { p.badge = it } }
-        if (p.logo != "none" && p.logo != "picture") row { ColourRow("Logo colour", p.logoColor, true) { p.logoColor = it } }
+        if (p.logo != "none" && p.logo != "language") row { SwitchRow(null, if (p.logo == "google") "Round plate" else "Glass badge", "A round plate with a border behind the logo", p.badge) { p.badge = it } }
+        if (p.logo != "none" && p.logo != "picture" && p.logo != "google") row { ColourRow("Logo colour", p.logoColor, true) { p.logoColor = it } }
     }
     Group("Background") {
         row { ChoiceRow(null, listOf(0 to "Like the keys", 1 to "Theme colour", 2 to "My own colour", 3 to "My picture"), p.spaceFill) { if (it == 3 && !p.spaceFile.exists()) back() else p.spaceFill = it } }
@@ -548,3 +555,6 @@ private fun AboutPage() {
         row { LinkRow(Icons.Rounded.Code, "Project page") { web("https://github.com/${Updater.REPO}") } }
     }
 }
+
+/** Keyboard heights in steps, from extra short to extra tall. */
+private val HEIGHTS = listOf(80 to "Extra short", 88 to "Short", 96 to "Mid-short", 104 to "Normal", 112 to "Mid-tall", 120 to "Tall", 130 to "Extra tall")
