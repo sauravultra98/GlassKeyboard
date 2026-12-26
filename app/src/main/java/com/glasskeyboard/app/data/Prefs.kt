@@ -11,8 +11,8 @@ import kotlin.properties.ReadWriteProperty
 import kotlin.reflect.KProperty
 
 /** Every choice the user can make. The keyboard and the settings app share one instance; [version] goes up on each change. */
-class Prefs private constructor(context: Context, private val base: Prefs? = null) {
-    val sp: SharedPreferences = base?.sp ?: context.getSharedPreferences("glass", Context.MODE_PRIVATE)
+class Prefs private constructor(context: Context, private val base: Prefs? = null, file: String = "glass") {
+    val sp: SharedPreferences = base?.sp ?: context.getSharedPreferences(file, Context.MODE_PRIVATE)
     private val _version: MutableStateFlow<Int> = base?._version ?: MutableStateFlow(0)
     val version: StateFlow<Int> = _version
     private val dir = File(context.filesDir, "pics")
@@ -46,6 +46,13 @@ class Prefs private constructor(context: Context, private val base: Prefs? = nul
     var glowSize by int("glow_size", 100)          // how far the soft colours spread
     var accentGlow by int("accent_glow", 0)        // a soft light of the theme colour around the coloured keys
     var liquid by int("liquid", 0)                 // liquid glass on the keys: a clear lens with bright corners
+    var keyClear by int("key_clear", 0)            // translucency of the keys on top of the glass level: 100 lets everything through
+    var accentKeyColor by int("accent_key_color", 0)   // shift, enter and the other coloured keys; 0 the theme colour
+    var accentKeyText by int("accent_key_text", 0)     // the letters and icons on them; 0 automatic
+    var borderExact by int("border_exact", -1)     // border in hundredths of a dp (0.01 steps); -1 uses the thickness slider
+    var keyWidth by int("key_width", 100)          // how much of its place a key fills sideways, in %
+    var spaceGlass by int("space_glass", 0)        // 0 the space bar is glass like the keys, 1 solid
+    var barIconSize by int("bar_icon_size", 100)   // the top bar's icons, in %
     var liquidBg by int("liquid_bg", 0)            // liquid glass on the keyboard's background: a sheet with a bright edge
     var photo by bool("photo", false)
     var photoDim by int("photo_dim", 20)
@@ -130,6 +137,7 @@ class Prefs private constructor(context: Context, private val base: Prefs? = nul
     var deleteSwipe by bool("delete_swipe", true) // slide left from delete to delete words
     var swipe by bool("swipe", true)
     var trail by bool("trail", true)
+    var smartTouch by bool("smart_touch", true)   // a tap near the edge of two keys goes to the one that makes a word
     var trailWidth by int("trail_width", 100)     // how thick the swipe line is, in %
     var learn by bool("learn", true)
     var popup by bool("popup", true)
@@ -259,10 +267,12 @@ class Prefs private constructor(context: Context, private val base: Prefs? = nul
         /** Everything that makes up the look: reset, the dark look and theme packs work with these. */
         val LOOK = listOf("preset", "color_source", "accent", "accent_sat", "bar_buttons", "bar_fill", "bar_fill_centre", "tint", "accent_only", "monet_style", "monet_tint", "monet_level", "monet_accent", "pitch_black", "glow", "photo", "photo_dim", "photo_blur", "plain", "plain_light", "plain_dark", "key_dark", "key_black", "space_round", "key_light", "round_accent", "badge_style", "icon_size", "shape", "roundness", "glass_on", "glass_when", "depth_when", "black_keys", "glass", "frost",
                 "shine", "border", "border_color", "border_alpha", "border_style", "border_on", "shadow", "depth", "gap", "height", "key_color", "text_color", "special", "font", "font_size", "font_bold", "bottom_space",
-                "logo", "logo_text", "logo_color", "badge", "space_fill", "space_color", "icons", "bar_style", "glow_size", "accent_glow", "space_fit", "space_logo", "logo_size", "liquid", "liquid_bg")
+                "logo", "logo_text", "logo_color", "badge", "space_fill", "space_color", "icons", "bar_style", "glow_size", "accent_glow", "space_fit", "space_logo", "logo_size", "liquid", "liquid_bg", "key_clear", "accent_key_color", "accent_key_text", "key_width", "border_exact", "space_glass", "bar_icon_size")
         private val LOOK_SET = LOOK.toHashSet()
 
         @Volatile private var it: Prefs? = null
+        /** Settings of their own, apart from the real ones: to show a theme pack before it is used. */
+        fun scratch(context: Context): Prefs = Prefs(context.applicationContext, null, "glass_preview").also { it.sp.edit().clear().commit() }
         fun get(context: Context): Prefs = it ?: synchronized(this) { it ?: Prefs(context.applicationContext).also { p -> it = p; p.migrate(context.applicationContext) } }
     }
 }

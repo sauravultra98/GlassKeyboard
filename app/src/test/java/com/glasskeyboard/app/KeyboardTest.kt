@@ -72,6 +72,7 @@ class KeyboardTest {
             override fun arrow(d: Int) { acts.add("arrow$d") }
             override fun swipe(xs: FloatArray, ys: FloatArray) { typist.swipe(xs, ys) }
             override fun preview(xs: FloatArray, ys: FloatArray) = typist.preview(xs, ys)
+            override fun fits(letter: String) = typist.fits(letter)
             override fun pick(i: Int) = typist.pick(i)
             override fun forget(i: Int) = Unit
             override fun act(name: String) { acts.add(name); if (name in listOf("abc", "sym", "sym2")) v.setKeys(page = name) }
@@ -222,6 +223,29 @@ class KeyboardTest {
         for (dark in listOf(false, true)) { p.mode = if (dark) 2 else 1; v.setLook(Look.of(c, p)); lay(v); shot("look_liquid_crimson_" + if (dark) "dark" else "light") }
     }
 
+    @Test fun tapBetweenKeysMakesAWord() {
+        write("q")
+        val (yx, yy) = v.find("y")!!; val (ux, _) = v.find("u")!!
+        // Inside y, near its edge with u: "qy" starts no word, "qu" does
+        val x = yx + (ux - yx) * .4f
+        touch(MotionEvent.ACTION_DOWN, x, yy); touch(MotionEvent.ACTION_UP, x, yy)
+        assertEquals("Qu", text)
+        p.smartTouch = false
+        write(" q")
+        touch(MotionEvent.ACTION_DOWN, x, yy); touch(MotionEvent.ACTION_UP, x, yy)
+        assertTrue("off: the key under the finger: $text", text.endsWith("qy") || text.endsWith("Qy"))
+    }
+
+    @Test fun packPreviewLeavesSettingsAlone() {
+        p.accent = 0xFF2266FF.toInt()
+        val s = Prefs.scratch(c)
+        s.applyPack(Packs.builtIn()[0].second)
+        assertEquals("the real settings stay", 0xFF2266FF.toInt(), p.accent)
+        assertEquals("crimson", s.preset)
+        v.setLook(Look(c, s.forDark(true), true)); lay(v)
+        shot("pack_preview_dark")
+    }
+
     @Test fun thickSwipeTrailPicture() {
         p.trailWidth = 200
         v.setLook(Look.of(c, p)); lay(v)
@@ -365,6 +389,15 @@ class KeyboardTest {
         }
         v.setKeys(shift = 0)
         look("light", false) {}
+        look("plumpy_labels", false) { icons = "plumpy" }
+        look("plumpy_labels_dark", true) { icons = "plumpy" }
+        look("key_width_70", false) { keyWidth = 70 }
+        look("translucent_keys", false) { keyClear = 100 }
+        look("translucent_keys_dark", true) { keyClear = 70 }
+        look("coloured_keys_own", false) { accentKeyColor = 0xFF2E7D32.toInt(); accentKeyText = 0xFFFFEB3B.toInt() }
+        look("space_solid", false) { spaceGlass = 1; keyClear = 80 }
+        look("bar_icons_big", false) { barIconSize = 150; barButtons = 2 }
+        look("border_exact_035", true) { borderExact = 35; border = 1; borderStyle = 1 }
         look("dark", true) {}
         look("black", true) { pitchBlack = true }
         look("ocean_squircle_plump", false) { preset = "ocean"; shape = "squircle"; icons = "plump"; logo = "nature" }

@@ -332,8 +332,9 @@ class Panels(private val context: Context, private val look: Look, private val h
         if (!p.clipboard) return empty("Clipboard history is off", "Turn on") { p.clipboard = true; host.reopen() }
         // Like Gboard: the screenshots just taken come first
         val askShots = p.clipShots && !Shots.allowed(context)
-        val shots = if (p.clipShots && !askShots) Shots.recent(context, p.clipHours) else emptyList()
-        if (clips.isEmpty() && shots.isEmpty() && !askShots) return empty("What you copy shows up here, and your screenshots too", null) {}
+        // Only the screenshot just taken, like Gboard: not the whole gallery
+        val shots = if (p.clipShots && !askShots) listOfNotNull(Shots.latest(context, Shots.KEEP_S)) else emptyList()
+        if (clips.isEmpty() && shots.isEmpty() && !askShots) return empty("What you copy shows up here, and a screenshot right after you take it", null) {}
         val columns = if (context.resources.configuration.screenWidthDp > 560) 3 else 2
         val sides = List(columns) { column() }
         clips.forEachIndexed { i, c -> sides[i % columns].addView(clip(store, c), LinearLayout.LayoutParams(match, wrap).apply { bottomMargin = dp(7f) }) }
@@ -341,7 +342,7 @@ class Panels(private val context: Context, private val look: Look, private val h
             if (shots.isNotEmpty()) addView(shotRow(shots), LinearLayout.LayoutParams(match, dp(92f)).apply { bottomMargin = dp(7f) })
             if (askShots) addView(card(row().apply {
                 setPadding(dp(14f), dp(8f), dp(14f), dp(8f))
-                addView(text("See your recent screenshots here", 13.5f), LinearLayout.LayoutParams(0, wrap, 1f))
+                addView(text("See a screenshot here right after you take it", 13.5f), LinearLayout.LayoutParams(0, wrap, 1f))
                 addView(text("Allow", 13.5f, look.accentOnGlass).apply { typeface = android.graphics.Typeface.create(look.font, android.graphics.Typeface.BOLD) })
                 tap(this) { host.act("allow_shots") }
             }), LinearLayout.LayoutParams(match, dp(48f)).apply { bottomMargin = dp(7f) })
@@ -370,6 +371,7 @@ class Panels(private val context: Context, private val look: Look, private val h
                 tap(this) { Shots.copy(context, uri)?.let { host.sendImage(it) } }
             }
             line.addView(v, LinearLayout.LayoutParams(dp(62f), match).apply { marginEnd = dp(7f) })
+            line.addView(text("Screenshot just taken\nTap to send", 12.5f, look.text2).apply { setLineSpacing(0f, 1.15f) })
             // Small pictures are read in the background, so the panel opens at once
             LOADER.execute { val b = Shots.thumb(context, uri, dp(140f)); if (b != null) v.post { v.setImageBitmap(b) } }
         }

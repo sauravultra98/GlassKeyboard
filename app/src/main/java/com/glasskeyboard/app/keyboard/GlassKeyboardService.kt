@@ -47,6 +47,7 @@ import androidx.core.view.inputmethod.InputContentInfoCompat
 import com.glasskeyboard.app.core.Updater
 import com.glasskeyboard.app.data.ClipStore
 import com.glasskeyboard.app.data.Prefs
+import com.glasskeyboard.app.data.Shots
 import com.glasskeyboard.app.data.StickerStore
 import com.glasskeyboard.app.engine.Dictionary
 import com.glasskeyboard.app.engine.Languages
@@ -92,11 +93,13 @@ class GlassKeyboardService : InputMethodService(), Actions, PanelHost {
         typist.emojiFor = { Emoji.forWord(this, it) }
         load()
         getSystemService(ClipboardManager::class.java)?.addPrimaryClipChangedListener(clipListener)
+        watchShots()
         scope.launch { prefs.version.drop(1).collect { restyle() } }
     }
 
     override fun onDestroy() {
         getSystemService(ClipboardManager::class.java)?.removePrimaryClipChangedListener(clipListener)
+        runCatching { contentResolver.unregisterContentObserver(shotWatcher) }
         scope.cancel()
         worker.shutdown()
         super.onDestroy()
@@ -184,7 +187,8 @@ class GlassKeyboardService : InputMethodService(), Actions, PanelHost {
         v.setKeys(lang = typist.lang, shift = typist.shift)
         v.canSwipe = typist.swipeable && search == null
         v.hidden = typist.secret
-        v.chip = chip?.takeIf { search == null }?.let(::shortChip)
+        v.chip = chip?.takeIf { search == null }?.let { if (chipShot != null) it else shortChip(it) }
+        v.chipIcon = if (chipShot != null) "sticker" else "clip"
         v.covered = inline != null
         val q = search
         if (q != null) v.setBar(if (q.isEmpty()) recent() else Emoji.search(this, q.toString(), 6), false, q.toString(), hasUpdate())
@@ -343,6 +347,7 @@ class GlassKeyboardService : InputMethodService(), Actions, PanelHost {
     override fun arrow(d: Int) = typist.arrow(d)
     override fun swipe(xs: FloatArray, ys: FloatArray) { typed(); typist.swipe(xs, ys) }
     override fun preview(xs: FloatArray, ys: FloatArray) = typist.preview(xs, ys)
+    override fun fits(letter: String) = typist.fits(letter)
     override fun pick(i: Int) {
         val q = search ?: return typist.pick(i)
         val e = (if (q.isEmpty()) recent() else Emoji.search(this, q.toString(), 6)).getOrNull(i) ?: return
@@ -359,7 +364,11 @@ class GlassKeyboardService : InputMethodService(), Actions, PanelHost {
             "abc" -> { val num = panel != null && view?.page == "num"; close(); if (!num) view?.setKeys(page = "abc"); sync() }
             "sym", "sym2" -> view?.setKeys(page = name)
             "tools" -> Unit
-            "chip" -> chip?.let { s -> chip = null; main.removeCallbacks(chipGone); typed(); typist.insert(s); sync() }
+            "chip" -> {
+                val shot = chipShot
+                if (shot != null) { chipShot = null; chip = null; main.removeCallbacks(chipGone); worker.execute { val f = Shots.copy(this, shot); main.post { if (f != null) sendImage(f); sync() } } }
+                else chip?.let { s -> chip = null; main.removeCallbacks(chipGone); typed(); typist.insert(s); sync() }
+            }
             "allow_shots" -> app("shots")
             "grid", "clip", "sticker", "gif", "palette", "edit", "languages", "emoji" -> if (panel != null && panelName == name) { close(); sync() } else open(name)
             "search" -> { close(); search = StringBuilder(); view?.setKeys(page = "abc"); sync() }
@@ -466,11 +475,35 @@ class GlassKeyboardService : InputMethodService(), Actions, PanelHost {
     // ---- What was just copied, in the bar ---------------------------------------------------------------------
 
     private var chip: String? = null
-    private val chipGone = Runnable { chip = null; sync() }
+    private var chipShot: android.net.Uri? = null
+    private val chipGone = Runnable { chip = null; chipShot = null; sync() }
+
+    // A screenshot just taken goes in the bar for two minutes, like in Gboard
+    private var lastShot: android.net.Uri? = null
+    private val shotWatcher = object : android.database.ContentObserver(main) {
+        override fun onChange(self: Boolean) {
+            if (!prefs.clipShots || !prefs.clipChip || !Shots.allowed(this@GlassKeyboardService)) return
+            worker.execute {
+                val u = Shots.latest(this@GlassKeyboardService, 20) ?: return@execute
+                main.post {
+                    if (u == lastShot) return@post
+                    lastShot = u
+                    chip = "Screenshot"; chipShot = u
+                    main.removeCallbacks(chipGone); main.postDelayed(chipGone, Shots.CHIP_S * 1000)
+                    if (panelName == "clip") reopen()
+                    sync()
+                }
+            }
+        }
+    }
+    private fun watchShots() {
+        runCatching { contentResolver.registerContentObserver(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, true, shotWatcher) }
+    }
 
     /** Like Gboard: a code from a message goes in the bar on its own, anything else as it is. */
     private fun offer(t: String) {
         chip = Otp.find(t) ?: t.trim().takeIf { it.length <= 5000 } ?: return
+        chipShot = null
         main.removeCallbacks(chipGone)
         main.postDelayed(chipGone, CHIP_MS)
         main.post { sync() }
