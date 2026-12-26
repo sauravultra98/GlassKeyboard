@@ -36,6 +36,15 @@ object Packs {
 
     fun delete(p: Pack) { p.file.delete() }
 
+    /** A new name; the file stays where it is. */
+    fun rename(p: Pack, name: String): Boolean {
+        val n = name.trim().take(40)
+        if (n.isEmpty()) return false
+        val o = read(p) ?: return false
+        p.file.writeText(o.put("name", n).toString(2))
+        return true
+    }
+
     /** Packs that come with the app. */
     fun builtIn(): List<Pair<String, JSONObject>> = listOf("Crimson glass" to crimson())
 

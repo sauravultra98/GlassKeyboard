@@ -129,6 +129,9 @@ class KeyboardTest {
         assertNotNull(Packs.parse(saved.file.readText()))
         assertNull("not a pack", Packs.parse("{\"a\":1}"))
         assertTrue(Packs.list(c).any { it.name == "Test pack" })
+        assertTrue(Packs.rename(saved, "  My red look "))
+        assertTrue("renamed", Packs.list(c).any { it.name == "My red look" })
+        assertFalse("no empty names", Packs.rename(saved, "   "))
     }
 
     @Test fun resetEachSetting() {
