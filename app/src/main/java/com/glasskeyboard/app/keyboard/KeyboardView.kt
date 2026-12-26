@@ -126,6 +126,19 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
         layoutBar(); invalidate()
     }
 
+    /** What was just copied, shown in the bar to paste with one tap (a code from a message on its own); null for none. */
+    var chip: String? = null
+        set(v) { if (field != v) { field = v; layoutBar(); invalidate() } }
+    /** Saved passwords cover the middle of the bar: only the grid and the microphone stay. */
+    var covered = false
+        set(v) { if (field != v) { field = v; layoutBar(); invalidate() } }
+
+    /** The part of the bar between the grid and the microphone, where saved passwords go. */
+    fun barMiddle(): android.graphics.Rect {
+        val h = barRect.height()
+        return android.graphics.Rect((barRect.left + if (p.barGrid) h else 0f).toInt(), barRect.top.toInt(), (barRect.right - if (p.barMic) h else 0f).toInt(), barRect.bottom.toInt())
+    }
+
     private fun redraw() { invalidate(); access.invalidateRoot() }
 
     // ---- Layout -----------------------------------------------------------------------------------------------
@@ -281,7 +294,7 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
             l.add(Item(at(r.left + h, field), "none", text = q))
             val w = min(h * 1.2f, (r.width() - h * 1.2f - field) / words.size.coerceAtLeast(1))
             words.forEachIndexed { i, s -> l.add(Item(at(r.left + h + field + w * i, w), "word", text = s, word = i)) }
-        } else if (words.isNotEmpty() && !showTools) {
+        } else if (words.isNotEmpty() && !showTools && !covered) {
             val mic = if (p.barMic) h else 0f
             l.add(Item(at(r.left, h), "tools", "back"))
             if (p.barMic) l.add(Item(at(r.right - h, h), "mic", "mic"))
@@ -296,9 +309,15 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
             val mic = if (p.barMic) h else 0f
             if (p.barGrid) l.add(Item(at(r.left, h), "grid", "grid"))
             if (p.barMic) l.add(Item(at(r.right - h, h), "mic", "mic"))
-            val w = (r.width() - grid - mic) / tools.size.coerceAtLeast(1)
-            tools.forEachIndexed { i, s ->
-                l.add(Item(at(r.left + grid + w * i, w), s, Toolbar.icons[s]))
+            val copied = chip
+            // Like Gboard: something just copied takes the place of the buttons, ready to paste
+            if (covered) Unit
+            else if (copied != null) l.add(Item(at(r.left + grid, r.width() - grid - mic), "chip", "clip", copied))
+            else {
+                val w = (r.width() - grid - mic) / tools.size.coerceAtLeast(1)
+                tools.forEachIndexed { i, s ->
+                    l.add(Item(at(r.left + grid + w * i, w), s, Toolbar.icons[s]))
+                }
             }
         }
         bar = l
@@ -497,9 +516,14 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
             // Like Gboard: the line follows the finger and its tail fades away, also after the finger lifts
             val now = SystemClock.uptimeMillis()
             var live = false
+            // On a layer of its own, each piece replacing what is under it: where pieces overlap the line does not get darker
+            val layer = c.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), null)
+            ink.xfermode = REPLACE
             for (i in 0 until fingers.size()) if (drawTrail(c, fingers.valueAt(i), now)) live = true
             val it = fading.iterator()
             while (it.hasNext()) if (drawTrail(c, it.next(), now)) live = true else it.remove()
+            ink.xfermode = null
+            c.restoreToCount(layer)
             if (live) postInvalidateOnAnimation()
         }
         for (i in 0 until fingers.size()) drawBubble(c, fingers.valueAt(i))
@@ -512,6 +536,7 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
         for (it in bar) {
             val r = it.r
             val cx = r.centerX(); val cy = r.centerY()
+            if (it.act == "chip") { drawChip(c, it); continue }
             // The ends sit in round buttons; the back arrow before the words is filled with the theme colour, like Gboard
             val back = it.act == "tools" && p.barStyle == 0
             val end = it.act in ENDS
@@ -550,6 +575,21 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
         }
     }
 
+    /** The copied text in a soft pill: the clipboard icon, then the text on one line. */
+    private fun drawChip(c: Canvas, it: Item) {
+        val r = it.r
+        val text = it.text!!.replace('\n', ' ')
+        ink.textSize = 15 * u; ink.typeface = look.font
+        val w = minOf(r.width() - 12 * u, 44 * u + ink.measureText(text))
+        val q = RectF(r.centerX() - w / 2, r.top + 7 * u, r.centerX() + w / 2, r.bottom - 7 * u)
+        ink.style = Paint.Style.FILL
+        ink.color = ColorUtils.setAlphaComponent(look.accent, if (look.dark) 64 else 44)
+        c.drawRoundRect(q, q.height() / 2, q.height() / 2, ink)
+        if (it === pressedItem) { ink.color = if (look.dark) 0x26FFFFFF else 0x16000000; c.drawRoundRect(q, q.height() / 2, q.height() / 2, ink) }
+        drawIcon(c, "clip", q.left + 19 * u, q.centerY(), 16 * u, look.text)
+        drawText(c, text, q.left + 34 * u, q.centerY(), 15 * u, look.text, q.width() - 44 * u, left = true)
+    }
+
     private fun drawBubble(c: Canvas, f: Finger) {
         val k = f.key ?: return
         if (f.swiping || f.done && f.choices.isEmpty()) return
@@ -584,7 +624,8 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
     private fun drawTrail(c: Canvas, f: Finger, now: Long): Boolean {
         if (!f.swiping) return false
         val n = f.xs.size
-        val head = 7f * u
+        // Thick like Gboard's, and as thick as asked for
+        val head = 12f * u * p.trailWidth.coerceIn(30, 250) / 100f
         ink.style = Paint.Style.FILL
         var any = false
         for (j in 1 until n) {
@@ -603,6 +644,8 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
             ribbon.lineTo(x2 - nx * w2, y2 - ny * w2); ribbon.lineTo(x1 - nx * w1, y1 - ny * w1); ribbon.close()
             ink.color = ColorUtils.setAlphaComponent(look.accent, (235 * a2).toInt())
             c.drawPath(ribbon, ink)
+            // Round joints, so a thick line has no notches at its bends
+            c.drawCircle(x2, y2, w2, ink)
         }
         if (!f.done) { ink.color = ColorUtils.setAlphaComponent(look.accent, 235); c.drawCircle(f.xs.last(), f.ys.last(), head / 2, ink); any = true }
         return any
@@ -859,7 +902,7 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
     override fun dispatchHoverEvent(event: MotionEvent) = access.dispatchHoverEvent(event) || super.dispatchHoverEvent(event)
 
     private fun nameOf(id: Int): String {
-        if (id >= 1000) { val b = bar.getOrNull(id - 1000) ?: return "key"; return if (b.word >= 0) b.text!! else NAMES[b.act] ?: b.act }
+        if (id >= 1000) { val b = bar.getOrNull(id - 1000) ?: return "key"; return if (b.word >= 0) b.text!! else if (b.act == "chip") "Paste " + b.text else NAMES[b.act] ?: b.act }
         val k = keys.getOrNull(id) ?: return "key"
         return k.act?.let { NAMES[it] ?: it } ?: SPOKEN[k.out] ?: if (shift > 0) k.upper else k.out
     }
@@ -876,6 +919,7 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
         val ROUND = setOf("sym", "abc", "enter", "space")
         val ENDS = setOf("grid", "mic", "tools", "search_close")
         const val TRAIL_MS = 320L
+        private val REPLACE = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SRC)
         val LETTERS = mapOf("ru" to "АБВ", "ar" to "أبج", "ur" to "ابپ", "hi" to "कखग", "bn" to "কখগ", "ta" to "கஙச", "te" to "కఖగ", "ml" to "കഖഗ")
         val SHOWN = mapOf("\u200c" to "ZWNJ", "\u200d" to "ZWJ")
         val NUM_MORE = mapOf("0" to listOf("+"), "*" to listOf("."), "," to listOf("."), "#" to listOf("%"))

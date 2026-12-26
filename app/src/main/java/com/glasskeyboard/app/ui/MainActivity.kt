@@ -82,6 +82,7 @@ import com.glasskeyboard.app.core.UpdateState
 import com.glasskeyboard.app.core.Updater
 import com.glasskeyboard.app.data.Packs
 import com.glasskeyboard.app.data.Prefs
+import com.glasskeyboard.app.data.Shots
 import com.glasskeyboard.app.data.StickerStore
 import com.glasskeyboard.app.engine.Languages
 import com.glasskeyboard.app.engine.UserWords
@@ -144,7 +145,7 @@ private val WITH_PREVIEW = setOf("theme", "keys", "space", "icons", "layout")
 @Composable
 private fun Pages(p: Prefs, version: Int, page: String, go: (String) -> Unit, resumed: Int, updater: Updater) {
     val adding = page == "add_sticker" || page == "add_gif"
-    val now = if (adding) "stickers" else page
+    val now = if (adding) "stickers" else if (page == "shots") "clipboard" else page
     // With separate light and dark looks: which one the look pages change
     val ctx = LocalContext.current
     var editDark by remember { mutableStateOf(Look.isDark(ctx, p)) }
@@ -172,7 +173,7 @@ private fun Pages(p: Prefs, version: Int, page: String, go: (String) -> Unit, re
                             "typing" -> TypingPage(p)
                             "layout" -> LayoutPage(edit)
                             "feel" -> FeelPage(p)
-                            "clipboard" -> ClipboardPage(p)
+                            "clipboard" -> ClipboardPage(p, page == "shots")
                             "stickers" -> StickersPage(if (adding) page else null) { go("stickers") }
                             "updates" -> UpdatesPage(p, updater)
                             "about" -> AboutPage()
@@ -489,9 +490,13 @@ private fun TypingPage(p: Prefs) {
     Group("Suggestions") {
         row { SwitchRow(Icons.Rounded.Lightbulb, "Show suggestion strip", "Words above the keys while you type", p.suggestions, reset = p.resetFor("suggestions")) { p.suggestions = it } }
         if (p.suggestions) {
+            row { SwitchRow(null, "Suggestions in every app", "Also where the app asks for none, like many chats and search boxes. Space does not correct words in search boxes.", p.suggestEverywhere, reset = p.resetFor("suggestEverywhere")) { p.suggestEverywhere = it } }
             row { SwitchRow(null, "Next-word suggestions", "Words that may come next, before you type a letter", p.nextWords, reset = p.resetFor("nextWords")) { p.nextWords = it } }
             row { SwitchRow(Icons.Rounded.EmojiEmotions, "Emoji suggestions", "Like 🍕 for pizza; tapping it adds it after the word", p.emojiSuggest, reset = p.resetFor("emojiSuggest")) { p.emojiSuggest = it } }
         }
+    }
+    Group("Saved passwords") {
+        row { SwitchRow(Icons.Rounded.Key, "Passwords in the bar", "Sign-ins saved in your password app (Google, Bitwarden, 1Password...) show above the keys, like in Gboard. Android 11 and newer.", p.autofill, reset = p.resetFor("autofill")) { p.autofill = it } }
     }
     Group("Corrections") {
         row { SwitchRow(Icons.Rounded.Spellcheck, "Auto-correction", "Space fixes a misspelt word; delete right after takes it back. Tap a word in your text for fixes.", p.autoCorrect, reset = p.resetFor("autoCorrect")) { p.autoCorrect = it } }
@@ -502,6 +507,7 @@ private fun TypingPage(p: Prefs) {
     Group("Glide typing") {
         row { SwitchRow(Icons.Rounded.Gesture, "Enable glide typing", "Slide through the letters of a word", p.swipe, reset = p.resetFor("swipe")) { p.swipe = it } }
         if (p.swipe) row { SwitchRow(null, "Show gesture trail", null, p.trail, reset = p.resetFor("trail")) { p.trail = it } }
+        if (p.swipe && p.trail) row { SliderRow("Trail thickness", p.trailWidth, 40..200, reset = p.resetFor("trailWidth")) { p.trailWidth = it } }
         row { SwitchRow(null, "Enable gesture delete", "Slide left from the delete key to delete whole words", p.deleteSwipe, reset = p.resetFor("deleteSwipe")) { p.deleteSwipe = it } }
         row { SwitchRow(null, "Enable gesture cursor control", "Slide along the space bar to move the cursor", p.spaceCursor, reset = p.resetFor("spaceCursor")) { p.spaceCursor = it } }
     }
@@ -553,11 +559,26 @@ private fun FeelPage(p: Prefs) {
 }
 
 @Composable
-private fun ClipboardPage(p: Prefs) {
+private fun ClipboardPage(p: Prefs, askShots: Boolean = false) {
     val c = LocalContext.current
+    var allowed by remember { mutableStateOf(Shots.allowed(c)) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        allowed = Shots.allowed(c)
+        if (!allowed) Toast.makeText(c, "Not allowed: screenshots will not show", Toast.LENGTH_SHORT).show()
+    }
+    // Opened from the keyboard's Allow button
+    LaunchedEffect(askShots) { if (askShots && !allowed) ask.launch(Shots.permissions()) }
     Group("Clipboard") {
-        row { SwitchRow(Icons.Rounded.ContentPaste, "Keep what I copy", "Text only, on this phone. What password apps mark as secret is skipped.", p.clipboard, reset = p.resetFor("clipboard")) { p.clipboard = it } }
+        row { SwitchRow(Icons.Rounded.ContentPaste, "Keep what I copy", "Texts and pictures, on this phone. What password apps mark as secret is skipped.", p.clipboard, reset = p.resetFor("clipboard")) { p.clipboard = it } }
         if (p.clipboard) row { ChoiceRow("Delete after", listOf(1 to "1 hour", 24 to "1 day", 168 to "1 week", 0 to "Never"), p.clipHours, "Pinned texts stay", reset = p.resetFor("clipHours")) { p.clipHours = it } }
+        if (p.clipboard) row {
+            SwitchRow(Icons.Rounded.Screenshot, "Show recent screenshots", if (p.clipShots && !allowed) "Tap Allow so the keyboard can see them" else "In the clipboard, ready to send with one tap", p.clipShots, reset = p.resetFor("clipShots")) {
+                p.clipShots = it
+                if (it && !allowed) ask.launch(Shots.permissions())
+            }
+        }
+        if (p.clipboard && p.clipShots && !allowed) row { LinkRow(Icons.Rounded.Lock, "Allow access to screenshots", "Only read to show them in the keyboard") { ask.launch(Shots.permissions()) } }
+        row { SwitchRow(Icons.Rounded.ContentPasteGo, "Copied text and codes in the bar", "What you just copy shows above the keys for a minute and a half. A code from a message (OTP) shows on its own.", p.clipChip, reset = p.resetFor("clipChip")) { p.clipChip = it } }
         row { LinkRow(Icons.Rounded.DeleteSweep, "Clear now", "Pinned texts stay") { com.glasskeyboard.app.data.ClipStore.get(c).clear(); Toast.makeText(c, "Cleared", Toast.LENGTH_SHORT).show() } }
     }
 }

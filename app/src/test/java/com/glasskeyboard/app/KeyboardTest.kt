@@ -209,6 +209,55 @@ class KeyboardTest {
         touch(MotionEvent.ACTION_UP, pts.last().first, pts.last().second)
     }
 
+    @Test fun thickSwipeTrailPicture() {
+        p.trailWidth = 200
+        v.setLook(Look.of(c, p)); lay(v)
+        val pts = "keyboard".map { v.find(it.toString())!! }
+        touch(MotionEvent.ACTION_DOWN, pts[0].first, pts[0].second)
+        for (i in 1 until pts.size) for (k in 1..10) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(6))
+            touch(MotionEvent.ACTION_MOVE, pts[i - 1].first + (pts[i].first - pts[i - 1].first) * k / 10, pts[i - 1].second + (pts[i].second - pts[i - 1].second) * k / 10)
+        }
+        shot("swipe_trail_thick")
+        touch(MotionEvent.ACTION_UP, pts.last().first, pts.last().second)
+    }
+
+    @Test fun suggestionsInAppsThatAskForNone() {
+        type(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
+        write("keyb")
+        assertTrue("words also where the app asks for none: ${typist.suggestions.words}", typist.suggestions.words.isNotEmpty())
+        // A search box: words are offered, but space keeps what was typed
+        type(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_AUTO_COMPLETE)
+        write("wprld ")
+        assertEquals("wprld ", text)
+        p.suggestEverywhere = false
+        type(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
+        write("keyb")
+        assertTrue("off when asked", typist.suggestions.words.isEmpty())
+    }
+
+    @Test fun codesFromCopiedText() {
+        assertEquals("482913", Otp.find("482913 is your verification code. Do not share it."))
+        assertEquals("482913", Otp.find("Rs. 5,000 debited from a/c XX1234. OTP for the payment is 482913, valid 10 min"))
+        assertEquals("123456", Otp.find("G-123456 is your Google verification code."))
+        assertEquals("938271", Otp.find("Your login code: 938 271"))
+        assertEquals("4821", Otp.find(" 4821 "))
+        assertNull("no code word", Otp.find("Meet at 1830 near gate 4"))
+        assertNull("a phone number is not a code", Otp.find("Call me on 9876543210 for the code"))
+    }
+
+    @Test fun copiedCodeAndPasswordsInTheBar() {
+        v.chip = "482913"
+        shot("bar_copied_code")
+        v.chip = "https://github.com/sauravultra98/Gla…"
+        shot("bar_copied_text")
+        v.chip = null
+        v.covered = true
+        shot("bar_covered_for_passwords")
+        val m = v.barMiddle()
+        assertTrue("room between the grid and the microphone: $m", m.width() > 600 && m.left > 0)
+    }
+
     @Test fun typesAndCorrects() {
         assertEquals("starts with a capital", 1, typist.shift)
         write("hello wprld ")
