@@ -46,6 +46,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -105,40 +111,49 @@ private fun readableOn(c: Int, back: Int, dark: Boolean): Int {
 /** Rows that belong together, with the app's rounded ends. */
 class GroupScope { val rows = ArrayList<@Composable () -> Unit>(); fun row(f: @Composable () -> Unit) { rows.add(f) } }
 
+/** Where the line under a row starts: under its text, past the icon when it has one. */
+private val LocalLine = compositionLocalOf<MutableState<Dp>?> { null }
+
 @Composable
 fun Group(title: String?, build: GroupScope.() -> Unit) {
     val rows = GroupScope().apply(build).rows
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = if (title == null) 10.dp else 18.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        if (title != null) Text(title, Modifier.padding(start = 8.dp, bottom = 8.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall)
-        // Modern: big round ends, small corners between the rows, a little air between them
-        rows.forEachIndexed { i, r ->
-            val a = if (i == 0) 28.dp else 8.dp
-            val b = if (i == rows.size - 1) 28.dp else 8.dp
-            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(a, a, b, b)).background(MaterialTheme.colorScheme.surfaceContainer)) { r() }
+    val cs = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = if (title == null) 10.dp else 22.dp)) {
+        if (title != null) Text(title, Modifier.padding(start = 14.dp, bottom = 12.dp), color = cs.onSurface, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        // One card with a soft bright rim, the rows in it parted by fine lines that start under the text
+        val shape = RoundedCornerShape(30.dp)
+        val rim = Brush.verticalGradient(listOf(cs.outline.copy(alpha = .55f), cs.outlineVariant.copy(alpha = .35f), cs.outline.copy(alpha = .45f)))
+        Column(Modifier.fillMaxWidth().clip(shape).background(cs.surfaceContainer).border(1.6.dp, rim, shape).padding(vertical = 4.dp)) {
+            val lines = remember(rows.size) { List(rows.size) { mutableStateOf(18.dp) } }
+            rows.forEachIndexed { i, r ->
+                if (i > 0) Box(Modifier.fillMaxWidth().padding(start = lines[i - 1].value, end = 22.dp).height(1.dp).background(cs.outlineVariant.copy(alpha = .6f)))
+                CompositionLocalProvider(LocalLine provides lines[i]) { Box(Modifier.fillMaxWidth()) { r() } }
+            }
         }
     }
 }
 
 @Composable
 fun IconCircle(icon: ImageVector) {
-    // Each icon keeps one of three colours, so a page has a little colour, like Android 16's settings
-    val cs = MaterialTheme.colorScheme
-    val (back, front) = when ((icon.name.hashCode() and 0x7fffffff) % 3) { 0 -> cs.primaryContainer to cs.onPrimaryContainer; 1 -> cs.tertiaryContainer to cs.onTertiaryContainer; else -> cs.secondaryContainer to cs.onSecondaryContainer }
-    Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(back), Alignment.Center) {
-        Icon(icon, null, Modifier.size(22.dp), tint = front)
+    // A round badge of the theme colour: a deep tint inside, a brighter ring, the icon in the colour itself
+    val c = MaterialTheme.colorScheme.primary
+    Box(Modifier.size(50.dp).clip(CircleShape).background(c.copy(alpha = .2f)).border(1.6.dp, c.copy(alpha = .38f), CircleShape), Alignment.Center) {
+        Icon(icon, null, Modifier.size(24.dp), tint = c)
     }
 }
 
 @Composable
 fun BaseRow(icon: ImageVector?, title: String, hint: String?, onClick: (() -> Unit)?, end: @Composable RowScope.() -> Unit) {
     Row(
-        Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).heightIn(min = 60.dp).padding(horizontal = 14.dp, vertical = 9.dp),
+        Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).heightIn(min = 72.dp).padding(start = if (icon != null) 22.dp else 18.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icon != null) { IconCircle(icon); Spacer(Modifier.width(14.dp)) }
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            if (!hint.isNullOrEmpty()) Text(hint, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        val line = LocalLine.current
+        androidx.compose.runtime.SideEffect { line?.value = if (icon != null) 22.dp + 50.dp + 20.dp else 18.dp }
+        if (icon != null) { IconCircle(icon); Spacer(Modifier.width(20.dp)) }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Normal)
+            if (!hint.isNullOrEmpty()) Text(hint, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         }
         end()
     }
@@ -147,7 +162,7 @@ fun BaseRow(icon: ImageVector?, title: String, hint: String?, onClick: (() -> Un
 @Composable
 fun LinkRow(icon: ImageVector?, title: String, hint: String? = null, value: String? = null, onClick: () -> Unit) = BaseRow(icon, title, hint, onClick) {
     if (value != null) Text(value, Modifier.padding(start = 10.dp).widthIn(max = 140.dp), color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
-    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.padding(start = 6.dp).size(28.dp), tint = MaterialTheme.colorScheme.onSurface)
 }
 
 @Composable

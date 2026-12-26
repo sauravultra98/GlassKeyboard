@@ -59,6 +59,9 @@ class Prefs private constructor(context: Context, private val base: Prefs? = nul
     var plateShape by int("plate_shape", 0)        // 0 rounded, 1 square, 2 circle
     var plateBorder by bool("plate_border", false) // a fine line round the plate
     var plateAlpha by int("plate_alpha", 32)       // how strong the plate is, in %
+    var platePad by int("plate_pad", 9)            // room round the icon inside its plate, in dp
+    var plateShift by int("plate_shift", 0)        // the plate set off down and right, in tenths of a dp; 0 centred on the icon
+    var plateLiquid by int("plate_liquid", 0)      // liquid glass on the plate: a glare, a bright rim and light on two corners, in %
     var barRing by int("bar_ring", 100)            // the round backgrounds of the top bar's buttons, in %
     var barRingLine by int("bar_ring_line", 100)   // the line of the outline and neon backgrounds, in %
     var barPad by int("bar_pad", 0)                // room between the bar's edge and its buttons, in dp
@@ -288,7 +291,7 @@ class Prefs private constructor(context: Context, private val base: Prefs? = nul
         val LOOK = listOf("preset", "color_source", "accent", "accent_sat", "bar_buttons", "bar_fill", "bar_fill_centre", "tint", "accent_only", "monet_style", "monet_tint", "monet_level", "monet_accent", "pitch_black", "glow", "photo", "photo_dim", "photo_blur", "plain", "plain_light", "plain_dark", "key_dark", "key_black", "space_round", "key_light", "round_accent", "badge_style", "icon_size", "shape", "roundness", "glass_on", "glass_when", "depth_when", "black_keys", "glass", "frost",
                 "shine", "border", "border_color", "border_alpha", "border_style", "border_on", "shadow", "depth", "gap", "height", "key_color", "text_color", "special", "font", "font_size", "font_bold", "bottom_space",
                 "logo", "logo_text", "logo_color", "badge", "space_fill", "space_color", "icons", "bar_style", "glow_size", "accent_glow", "space_fit", "space_logo", "logo_size", "liquid", "liquid_bg", "key_clear", "accent_key_color", "accent_key_text", "key_width", "border_exact", "space_glass", "bar_icon_size", "bar_side_size", "key_height", "plates", "plate_shape", "plate_border", "plate_alpha",
-                "bar_ring", "bar_ring_line", "bar_pad", "icon_body", "icon_body_color", "hint_size", "hint_place", "top_pad")
+                "plate_pad", "plate_shift", "plate_liquid", "bar_ring", "bar_ring_line", "bar_pad", "icon_body", "icon_body_color", "hint_size", "hint_place", "top_pad")
         private val LOOK_SET = LOOK.toHashSet()
 
         @Volatile private var it: Prefs? = null

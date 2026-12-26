@@ -433,6 +433,28 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
         c.restore()
     }
 
+    /** Liquid glass on a small shape (a key plate): a glare over the top, a bright inner rim and light caught on two corners. */
+    fun gloss(c: Canvas, path: Path, r: RectF, amount: Float) {
+        if (amount <= 0f) return
+        c.save(); c.clipPath(path)
+        line.shader = null
+        for (i in 1..2) {
+            line.strokeWidth = i * 2f * density
+            line.color = white(amount * .28f / i)
+            c.drawPath(path, line)
+        }
+        fill.shader = LinearGradient(0f, r.top, 0f, r.top + r.height() * .5f, white(amount * .45f), white(0f), Shader.TileMode.CLAMP)
+        c.drawRect(r.left, r.top, r.right, r.top + r.height() * .5f, fill)
+        fill.shader = null
+        line.shader = android.graphics.SweepGradient(r.centerX(), r.centerY(),
+            intArrayOf(white(0f), white(amount * .7f), white(0f), white(0f), white(amount), white(0f), white(0f)),
+            floatArrayOf(0f, .125f, .25f, .5f, .625f, .75f, 1f))
+        line.strokeWidth = (1.5f + 1.5f * amount) * density
+        c.drawPath(path, line)
+        line.shader = null
+        c.restore()
+    }
+
     private fun white(a: Float) = ColorUtils.setAlphaComponent(Color.WHITE, (255 * a).toInt().coerceIn(0, 255))
     private fun shade(a: Float) = ColorUtils.setAlphaComponent(Color.BLACK, (255 * a).toInt().coerceIn(0, 255))
     /** The coloured keys' saturation setting: 0 grey, 100 as picked, up to 150 more vivid. */

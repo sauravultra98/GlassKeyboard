@@ -378,7 +378,7 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
         val room = r.width() - 24 * u
         var tw = minOf(ink.measureText(s), room)
         val h = size * 1.3f
-        val b = plate(c, r, tw + 12 * u, h, color, false)
+        val b = plate(c, r, tw + (p.platePad.coerceIn(0, 30) + 3) * u, h, color, false)
         // In a circle the letters keep inside the round
         if (p.plateShape == 2) tw = minOf(tw, b.width() * .74f)
         drawText(c, s, r.centerX(), r.centerY(), size, color, tw, bold = true)
@@ -392,17 +392,21 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
 
     /** The soft plate behind a key's icon or label: rounded, square or round, maybe with a fine border. Set off a little in Plumpy. */
     private fun plate(c: Canvas, r: RectF, w0: Float, h0: Float, color: Int, icon: Boolean): RectF {
-        var w = if (icon) w0 + 9 * u else w0
-        var h = if (icon) h0 + 9 * u else h0
+        val pad = p.platePad.coerceIn(0, 30) * u
+        var w = if (icon) w0 + pad else w0
+        var h = if (icon) h0 + pad else h0
         // Well inside the key: at most 70% of its height. A circle stays round, also on a narrow key
         if (p.plateShape == 2) { val d = minOf(maxOf(w, h), r.height() * .7f, r.width() - 10 * u); w = d; h = d }
         else { h = minOf(h, r.height() * .7f); w = minOf(w, r.width() - 14 * u) }
         val b = RectF(r.centerX() - w / 2, r.centerY() - h / 2, r.centerX() + w / 2, r.centerY() + h / 2)
-        if (p.icons == "plumpy") b.offset(1.6f * u, 1.6f * u)
+        // Centred on the icon unless asked to sit off a little, like a shadow
+        val shift = p.plateShift.coerceIn(0, 40) / 10f * u
+        b.offset(shift, shift)
         val rad = when (p.plateShape) { 1 -> 3 * u; 2 -> minOf(w, h) / 2; else -> minOf(w, h) * .38f }
         ink.style = Paint.Style.FILL
         ink.color = ColorUtils.setAlphaComponent(color, (Color.alpha(color) * p.plateAlpha.coerceIn(0, 100) / 100f).toInt())
         c.drawRoundRect(b, rad, rad, ink)
+        if (p.plateLiquid > 0) look.gloss(c, Path().apply { addRoundRect(b, rad, rad, Path.Direction.CW) }, b, p.plateLiquid.coerceIn(0, 100) / 100f)
         if (p.plateBorder) {
             ink.style = Paint.Style.STROKE; ink.strokeWidth = 1.3f * u
             ink.color = ColorUtils.setAlphaComponent(color, (Color.alpha(color) * .75f).toInt())
