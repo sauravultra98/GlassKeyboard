@@ -48,8 +48,8 @@ interface Actions {
     fun act(name: String)
     /** 0 a key, 1 a long press or step. */
     fun feedback(kind: Int)
-    /** The word being typed can go on with this letter. */
-    fun fits(letter: String): Boolean = true
+    /** How well the word being typed goes on with this letter: the strength of the commonest word it starts; -1 no idea. */
+    fun fits(letter: String): Int = -1
 }
 
 class Key(
@@ -724,11 +724,15 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
 
     /** Like Gboard: a tap near the edge of a key that makes no word goes to the neighbour that does. */
     private fun better(k: Key, x: Float, y: Float): Key {
-        if (!p.smartTouch || !k.letter || page != "abc" || k.out.length != 1 || actions.fits(k.out)) return k
+        if (!p.smartTouch || !k.letter || page != "abc" || k.out.length != 1) return k
         val inner = RectF(k.r).apply { inset(k.r.width() * .2f, k.r.height() * .16f) }
         if (inner.contains(x, y)) return k
-        return keys.filter { o -> o !== k && o.letter && o.out.length == 1 && RectF(o.r).apply { inset(-o.r.width() * .3f, -o.r.height() * .22f) }.contains(x, y) && actions.fits(o.out) }
-            .minByOrNull { hypot(it.r.centerX() - x, it.r.centerY() - y) } ?: k
+        val own = actions.fits(k.out)
+        if (own < 0) return k
+        // Only for a much better word: a rare word that starts with the key under the finger still loses to a common one
+        return keys.filter { o -> o !== k && o.letter && o.out.length == 1 && RectF(o.r).apply { inset(-o.r.width() * .3f, -o.r.height() * .22f) }.contains(x, y) }
+            .map { it to actions.fits(it.out) }.filter { (_, w) -> w > own + 60 && (own == 0 || w > own * 2) }
+            .maxByOrNull { it.second }?.first ?: k
     }
 
     private fun keyAt(x: Float, y: Float): Key? {

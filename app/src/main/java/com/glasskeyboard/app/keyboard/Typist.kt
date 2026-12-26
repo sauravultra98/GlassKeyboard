@@ -93,12 +93,12 @@ class Typist(
         suggester?.let { s -> background.execute { s.user.save() } }
     }
 
-    /** The word being typed can go on with [letter]: for taps that land between two keys. */
-    fun fits(letter: String): Boolean {
-        val s = suggester ?: return true
-        if (!predictive || composing.isEmpty()) return true
+    /** How well the word being typed goes on with [letter]: the strength of the commonest word it starts (-1: no idea). For taps between two keys. */
+    fun fits(letter: String): Int {
+        val s = suggester ?: return -1
+        if (!predictive || composing.isEmpty()) return -1
         val w = composing.toString() + letter
-        return s.dict.hasPrefix(w) || s.extras.any { it.hasPrefix(w) } || s.user.complete(w).isNotEmpty()
+        return maxOf(s.dict.complete(w, 1).firstOrNull()?.strength ?: 0, s.extras.maxOfOrNull { d -> d.complete(w, 1).firstOrNull()?.strength ?: 0 } ?: 0, s.user.complete(w).maxOfOrNull { it.strength } ?: 0)
     }
 
     private fun drop() { fix = null; composing.setLength(0); swiped = false; undo = null; autoSpace = false; start = -1 }
