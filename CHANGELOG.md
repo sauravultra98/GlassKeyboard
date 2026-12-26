@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.12.0
+
+- **Reset any setting on its own**: a reset button shows next to each setting that is not at its default; tap it to put the default back. With separate light and dark looks it resets the look you are changing
+
 ## v1.11.0
 
 - **Separate light and dark looks**: every setting on Theme, Keys, Space bar, Icons and the top bar can be different in dark mode, pictures too. Turn it on in Theme → Light and dark, then choose Light look or Dark look above the settings

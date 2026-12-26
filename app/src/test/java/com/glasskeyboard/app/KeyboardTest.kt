@@ -131,6 +131,19 @@ class KeyboardTest {
         assertTrue(Packs.list(c).any { it.name == "Test pack" })
     }
 
+    @Test fun resetEachSetting() {
+        assertNull("nothing to reset at the start", p.resetFor("glass"))
+        p.glass = 80; p.autoCorrect = false; p.icons = "plumpy"
+        p.resetFor("glass")!!(); p.resetFor("autoCorrect")!!(); p.resetFor("icons")!!()
+        assertEquals(45, p.glass); assertTrue(p.autoCorrect); assertEquals("glass", p.icons)
+        assertNull(p.resetFor("glass"))
+        // The dark look resets on its own
+        p.split = true; p.glass = 70; p.night.glass = 10
+        p.night.resetFor("glass")!!()
+        assertEquals(45, p.night.glass); assertEquals(70, p.glass)
+        assertNull("unknown names do nothing", p.resetFor("nope"))
+    }
+
     @Test fun tappedWordGetsFixes() {
         field.setText("I like teh cat")
         field.setSelection(9)
