@@ -191,15 +191,6 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
         val out = ArrayList<Key>()
         var y = (TOP + BAR + under) * u
         panelTop = (y - 2 * u).toInt()
-        // The emoji row: the recent ones first, then the usual ones
-        if (p.emojiRow) {
-            if (!panel) {
-                val recent = p.recentEmoji.split(' ').filter { it.isNotEmpty() }
-                val list = (recent + EMOJI_ROW).distinct().take(8)
-                row(list.map { Key(it, act = "emo:$it") to 1f }, 8f, h[5])
-            }
-            y += h[5] * u + gy
-        }
 
         fun row(list: List<Pair<Key, Float>>, units: Float, height: Float) {
             val unit = (right - left + gx) / units
@@ -219,6 +210,15 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
             }
         }
         fun del(w: Float) = Key("", act = "delete", icon = "del", accent = true) to w
+        // The emoji row: the recent ones first, then the usual ones
+        if (p.emojiRow) {
+            if (!panel) {
+                val recent = p.recentEmoji.split(' ').filter { it.isNotEmpty() }
+                val list = (recent + EMOJI_ROW).distinct().take(8)
+                row(list.map { Key(it, act = "emo:$it") to 1f }, 8f, h[5])
+            }
+            y += h[5] * u + gy
+        }
 
         val abc = page == "abc"
         val units = if (abc) maxOf(10, lang.rows[0].size, lang.rows[1].size).toFloat() else 10f

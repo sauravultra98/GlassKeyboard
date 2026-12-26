@@ -61,7 +61,7 @@ object Icons {
     }
 
     /** Draws [name] centred on [cx],[cy]. */
-    @Synchronized fun draw(c: Canvas, context: Context, pack: String, name: String, cx: Float, cy: Float, size: Float, paint: Paint, solid: Boolean = false, body: Float = 1f, bodyColor: Int = 0) {
+    @Synchronized fun draw(c: Canvas, context: Context, pack: String, name: String, cx: Float, cy: Float, size: Float, paint: Paint, solid: Boolean = false, bodyAmount: Float = 1f, bodyColor: Int = 0) {
         val icon = get(context, pack, name) ?: return
         val a = paint.alpha
         val s = size / icon.size
@@ -89,11 +89,11 @@ object Icons {
                 continue
             }
             // Plumpy: soft shapes and solid details in the same colour; details (-1) are solid
-            if (body && (body != 1f || bodyColor != 0)) {
+            if (body && (bodyAmount != 1f || bodyColor != 0)) {
                 // The soft body, as strong and in the colour asked for
-                if (body <= 0f) continue
+                if (bodyAmount <= 0f) continue
                 soft.color = if (bodyColor != 0) bodyColor else paint.color
-                soft.alpha = (a * o * body).toInt().coerceIn(0, 255)
+                soft.alpha = (a * o * bodyAmount).toInt().coerceIn(0, 255)
                 c.drawPath(out, soft)
                 continue
             }
