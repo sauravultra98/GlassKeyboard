@@ -34,5 +34,6 @@ class SettingsLookTest {
     }
 
     @Test fun home() = shot("", "home")
+    @Test fun space() = shot("space", "space")
     @Test fun typing() = shot("typing", "typing")
 }
