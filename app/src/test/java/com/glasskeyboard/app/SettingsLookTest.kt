@@ -19,7 +19,7 @@ import java.io.File
 /** Pictures of the settings pages, to see how their rows look. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "w412dp-h915dp-420dpi-night", application = App::class)
+@Config(sdk = [34], qualifiers = "w412dp-h915dp-night-420dpi", application = App::class)
 class SettingsLookTest {
     private fun shot(page: String, name: String) {
         val c = org.robolectric.RuntimeEnvironment.getApplication() as App
