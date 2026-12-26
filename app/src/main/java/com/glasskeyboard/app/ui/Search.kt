@@ -107,7 +107,7 @@ internal val SEARCH = listOf(
     Find("Shape", "", "icons"),
     Find("Border", "A fine line round the plate", "icons"),
     Find("Strength", "How strong the plate's colour is", "icons"),
-    Find("Plate inset", "Room round the icon inside its plate", "icons"),
+    Find("Plate inset", "Room round the icon inside its plate; near 80 the plate fills the key", "icons"),
     Find("Plate offset", "0 keeps the plate centred on the icon; more sets it off down and right, like a shadow", "icons"),
     Find("Plate liquidity", "Liquid glass on the plate: a glare, a bright rim and light on its corners", "icons"),
     Find("Icon background", "", "icons"),

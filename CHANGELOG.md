@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.21.2
+
+- **Plate inset** goes up to 80: past 30 the plates grow until they fill the key. ?123 and other labels now get the room above and below too
+
 ## v1.21.1
 
 - **Smaller settings app**: everything in it is 30% smaller, so more fits on the screen. The keyboard keeps its size

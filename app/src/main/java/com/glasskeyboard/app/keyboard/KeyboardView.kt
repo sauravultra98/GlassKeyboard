@@ -378,7 +378,7 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
         val room = r.width() - 24 * u
         var tw = minOf(ink.measureText(s), room)
         val h = size * 1.3f
-        val b = plate(c, r, tw + (p.platePad.coerceIn(0, 30) + 3) * u, h, color, false)
+        val b = plate(c, r, tw + (p.platePad.coerceIn(0, 80) + 3) * u, h, color, false)
         // In a circle the letters keep inside the round
         if (p.plateShape == 2) tw = minOf(tw, b.width() * .74f)
         drawText(c, s, r.centerX(), r.centerY(), size, color, tw, bold = true)
@@ -392,12 +392,16 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
 
     /** The soft plate behind a key's icon or label: rounded, square or round, maybe with a fine border. Set off a little in Plumpy. */
     private fun plate(c: Canvas, r: RectF, w0: Float, h0: Float, color: Int, icon: Boolean, most: Float = .7f, wide: Boolean = false): RectF {
-        val pad = p.platePad.coerceIn(0, 30) * u
+        val inset = p.platePad.coerceIn(0, 80)
+        val pad = inset * u
+        // Up to 30 a plate keeps well inside its key; from there to 80 it grows until it fills the key
+        val grow = (inset - 30).coerceAtLeast(0) / 50f
+        val tall = r.height() * (most + (1f - most) * grow)
         var w = if (icon) w0 + pad else w0
-        var h = if (icon) h0 + pad else h0
+        var h = if (icon) h0 + pad else h0 + (inset - 9).coerceAtLeast(0) * u
         // Well inside the key: at most 70% of its height. A circle stays round, also on a narrow key
-        if (p.plateShape == 2 && !wide) { val d = minOf(maxOf(w, h), r.height() * most, r.width() - 10 * u); w = d; h = d }
-        else { h = minOf(h, r.height() * most); w = minOf(w, r.width() - 14 * u) }
+        if (p.plateShape == 2 && !wide) { val d = minOf(maxOf(w, h), tall, r.width() - 10 * u * (1f - grow)); w = d; h = d }
+        else { h = minOf(h, tall); w = minOf(w, r.width() - 14 * u * (1f - grow)) }
         val b = RectF(r.centerX() - w / 2, r.centerY() - h / 2, r.centerX() + w / 2, r.centerY() + h / 2)
         // Centred on the icon unless asked to sit off a little, like a shadow
         val shift = p.plateShift.coerceIn(0, 40) / 10f * u
@@ -429,6 +433,8 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
         val color = if (k.accent) look.accentText() else look.text
         val fs = p.fontSize / 100f * u
         val up = shift > 0 && page == "abc"
+        // A plate that fills the key keeps to the key's own shape
+        c.save(); if (p.platePad > 30 && plateFor(k)) c.clipPath(k.path)
         when {
             k.icon != null && plateFor(k) -> { val s = 24 * u * (.5f + p.fontSize / 200f) * p.iconSize / 100f; plate(c, r, s, s, color, true)
                 // Delete is a lopsided shape: what is drawn is centred on the plate, not its box
@@ -456,6 +462,7 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
                 }
             }
         }
+        c.restore()
         if (k.act == "shift" && shift == 1) { ink.color = color; c.drawCircle(r.centerX(), r.bottom - 7 * u, 2 * u, ink) }
     }
 
@@ -470,7 +477,10 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
             // The picture covers the glass's own pressed look: show the press on top of it
             if (pressed) { ink.style = Paint.Style.FILL; ink.color = if (look.dark) 0x33FFFFFF else 0x22000000; c.drawPath(k.path, ink) }
         }
+        // A plate that fills the key keeps to the key's own shape
+        c.save(); if (p.platePad > 30) c.clipPath(k.path)
         spaceFace(c, r, ground, photo != null)
+        c.restore()
     }
 
     /** What stands on the space bar: its logo or words. [bubble]: the same in the bubble above it, without plates. */
@@ -486,7 +496,7 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
         if (word != null && word.isNotBlank() && logoShown) {
             if (plated) {
                 ink.typeface = look.font; ink.isFakeBoldText = false; ink.textSize = 14.5f * u
-                plate(c, r, ink.measureText(word).coerceAtMost(r.width() * .8f) + (p.platePad.coerceIn(0, 30) + 3) * u, 24 * u, quiet, false, wide = true)
+                plate(c, r, ink.measureText(word).coerceAtMost(r.width() * .8f) + (p.platePad.coerceIn(0, 80) + 3) * u, 24 * u, quiet, false, wide = true)
             }
             if (badge && p.logo == "text") {
                 ink.typeface = look.font; ink.textSize = 14.5f * u
