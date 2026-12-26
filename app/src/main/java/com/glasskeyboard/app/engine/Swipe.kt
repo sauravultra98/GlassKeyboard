@@ -14,7 +14,8 @@ class KeyMap(val at: Map<Char, FloatArray>) {
 
 /** Turns the line a finger draws over the keys into words. */
 object Swipe {
-    private const val N = 40
+    // More points along the line: long words are told apart better
+    private const val N = 48
 
     class Guess(val word: String, val score: Float)
 
@@ -23,6 +24,7 @@ object Swipe {
         if (xs.size < 2) return emptyList()
         val length = length(xs, ys)
         val p = resample(xs, ys, length)
+        val corners = corners(p)
         val starts = map.at.filter { hypot(it.value[0] - xs[0], it.value[1] - ys[0]) < 1.35f }.keys
         val out = ArrayList<Guess>()
         val kx = FloatArray(40)
@@ -65,7 +67,14 @@ object Swipe {
             for (j in 0 until N) off += hypot(p[j * 2] - q[j * 2], p[j * 2 + 1] - q[j * 2 + 1])
             off /= N
             val start = hypot(kx[0] - xs[0], ky[0] - ys[0])
-            val s = strength * 0.68f + bonus(word) - off * 95f - miss * 95f - (start + end) * 16f - abs(ideal - length) * 7f
+            // Every sharp turn of the finger should be at one of the word's letters: a turn far from all of them means another word
+            var turns = 0f
+            for (cn in corners) {
+                var near = 1e9f
+                for (i in 0 until n) near = minOf(near, hypot(kx[i] - cn[0], ky[i] - cn[1]))
+                turns += maxOf(0f, near - 0.55f)
+            }
+            val s = strength * 0.68f + bonus(word) - off * 95f - miss * 95f - (start + end) * 16f - abs(ideal - length) * 7f - turns * 38f
             out.add(Guess(word, s))
         }
         dict.forEachStarting(starts) { w, k, s -> consider(w, k, s) }
@@ -73,6 +82,22 @@ object Swipe {
         out.sortByDescending { it.score }
         val seen = HashSet<String>()
         return out.filter { seen.add(it.word.lowercase()) }.take(limit)
+    }
+
+    /** Where the line turns sharply (more than about 60 degrees): the letters a word bends at. */
+    private fun corners(p: FloatArray): List<FloatArray> {
+        val out = ArrayList<FloatArray>()
+        val span = 3
+        var last = -10
+        for (j in span until N - span) {
+            val ax = p[j * 2] - p[(j - span) * 2]; val ay = p[j * 2 + 1] - p[(j - span) * 2 + 1]
+            val bx = p[(j + span) * 2] - p[j * 2]; val by = p[(j + span) * 2 + 1] - p[j * 2 + 1]
+            val la = hypot(ax, ay); val lb = hypot(bx, by)
+            if (la < 0.15f || lb < 0.15f) continue
+            val cos = (ax * bx + ay * by) / (la * lb)
+            if (cos < 0.5f && j - last > span) { out.add(floatArrayOf(p[j * 2], p[j * 2 + 1])); last = j }
+        }
+        return out
     }
 
     private fun length(x: FloatArray, y: FloatArray): Float {

@@ -259,6 +259,19 @@ class KeyboardTest {
         touch(MotionEvent.ACTION_UP, pts.last().first, pts.last().second)
     }
 
+    @Test fun rainbowTrailPicture() {
+        p.trailColor = 2
+        v.setLook(Look.of(c, p)); lay(v)
+        val pts = "glass".map { v.find(it.toString())!! }
+        touch(MotionEvent.ACTION_DOWN, pts[0].first, pts[0].second)
+        for (i in 1 until pts.size) for (k in 1..10) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(6))
+            touch(MotionEvent.ACTION_MOVE, pts[i - 1].first + (pts[i].first - pts[i - 1].first) * k / 10, pts[i - 1].second + (pts[i].second - pts[i - 1].second) * k / 10)
+        }
+        shot("swipe_trail_rainbow")
+        touch(MotionEvent.ACTION_UP, pts.last().first, pts.last().second)
+    }
+
     @Test fun suggestionsInAppsThatAskForNone() {
         type(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
         write("keyb")
@@ -392,6 +405,14 @@ class KeyboardTest {
         look("plumpy_labels", false) { icons = "plumpy" }
         look("plumpy_labels_dark", true) { icons = "plumpy" }
         look("key_width_70", false) { keyWidth = 70 }
+        look("plates_circle_border", true) { applyPack(Packs.builtIn()[0].second); mode = 2; night.apply { plates = "label,shift,delete,enter,emoji"; plateShape = 2; plateBorder = true; plateAlpha = 40 } }
+        look("emoji_row_hints", false) { emojiRow = true; hintSize = 150; hintPlace = 1; topPad = 20 }
+        assertNotNull(v.find("emo:😂"))
+        look("hints_bottom_dark", true) { hintPlace = 3; hintSize = 130 }
+        look("bar_small_circles_padded", false) { barStyle = 1; barButtons = 2; barFill = 2; barFillCentre = 2; barRing = 70; barRingLine = 250; barPad = 8 }
+        look("plumpy_body_red", false) { icons = "plumpy"; iconBody = 200; iconBodyColor = 0xFFE53935.toInt() }
+        look("plumpy_no_body_dark", true) { icons = "plumpy"; iconBody = 0 }
+        look("plates_square", false) { plates = "label,shift,delete,enter"; plateShape = 1 }
         look("key_width_130_height_80", false) { keyWidth = 130; keyHeight = 80 }
         look("translucent_glass_off_dark", true) { glassOn = false; keyClear = 100; preset = "crimson" }
         look("plumpy_crimson_dark", true) { applyPack(Packs.builtIn()[0].second); mode = 2 }

@@ -93,13 +93,17 @@ class GlassKeyboardService : InputMethodService(), Actions, PanelHost {
         typist.emojiFor = { Emoji.forWord(this, it) }
         load()
         getSystemService(ClipboardManager::class.java)?.addPrimaryClipChangedListener(clipListener)
-        watchShots()
-        scope.launch { prefs.version.drop(1).collect { restyle() } }
+        lookSig = sig()
+        // Only a change that shows redraws the keyboard: a new recent emoji and the like does not (a redraw blurs the whole background again)
+        scope.launch { prefs.version.drop(1).collect { val s = sig(); if (s != lookSig) { lookSig = s; restyle() } } }
     }
+
+    private var lookSig = 0
+    private fun sig() = prefs.sp.all.filterKeys { it !in QUIET }.hashCode() * 31 + Learned.cleared
 
     override fun onDestroy() {
         getSystemService(ClipboardManager::class.java)?.removePrimaryClipChangedListener(clipListener)
-        runCatching { contentResolver.unregisterContentObserver(shotWatcher) }
+        watchShots(false)
         scope.cancel()
         worker.shutdown()
         super.onDestroy()
@@ -208,6 +212,7 @@ class GlassKeyboardService : InputMethodService(), Actions, PanelHost {
         super.onStartInputView(i, restarting)
         info = i
         shown = true
+        watchShots(true)
         load()
         search = null
         if (!restarting) close()
@@ -224,6 +229,7 @@ class GlassKeyboardService : InputMethodService(), Actions, PanelHost {
     override fun onFinishInputView(finishing: Boolean) {
         super.onFinishInputView(finishing)
         shown = false
+        watchShots(false)
         hideInline()
         view?.stopResize()
         search = null
@@ -310,7 +316,11 @@ class GlassKeyboardService : InputMethodService(), Actions, PanelHost {
         }.onFailure { say("This app does not take pictures") }
     }
 
-    companion object { const val CHIP_MS = 90_000L }
+    companion object {
+        const val CHIP_MS = 90_000L
+        /** Settings that change nothing on the keys. */
+        private val QUIET = setOf("recent_emoji", "skin_tone", "night_made")
+    }
 
     private fun say(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
 
@@ -360,6 +370,8 @@ class GlassKeyboardService : InputMethodService(), Actions, PanelHost {
     override fun act(name: String) {
         // Holding a button in the bar takes it off; holding a tool in the grid puts it in the bar
         if (name.startsWith("unpin:") || name.startsWith("pin:")) { pin(name.substringAfter(":"), name.startsWith("pin:")); return }
+        // A tap in the emoji row: written, and kept as a recent one (the row reorders the next time it is laid out)
+        if (name.startsWith("emo:")) { val e = name.removePrefix("emo:"); type(e); Panels.remember(prefs, e); return }
         when (name) {
             "abc" -> { val num = panel != null && view?.page == "num"; close(); if (!num) view?.setKeys(page = "abc"); sync() }
             "sym", "sym2" -> view?.setKeys(page = name)
@@ -481,7 +493,12 @@ class GlassKeyboardService : InputMethodService(), Actions, PanelHost {
     // A screenshot just taken goes in the bar for two minutes, like in Gboard
     private var lastShot: android.net.Uri? = null
     private val shotWatcher = object : android.database.ContentObserver(main) {
+        private var lastLook = 0L
         override fun onChange(self: Boolean) {
+            // Many changes come at once when a picture is saved: look at most once a second
+            val now = android.os.SystemClock.uptimeMillis()
+            if (now - lastLook < 1000) return
+            lastLook = now
             if (!prefs.clipShots || !prefs.clipChip || !Shots.allowed(this@GlassKeyboardService)) return
             worker.execute {
                 val u = Shots.latest(this@GlassKeyboardService, 20) ?: return@execute
@@ -496,8 +513,22 @@ class GlassKeyboardService : InputMethodService(), Actions, PanelHost {
             }
         }
     }
-    private fun watchShots() {
-        runCatching { contentResolver.registerContentObserver(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, true, shotWatcher) }
+    /** Only while the keyboard is open: a watcher running all the time would wake for every picture any app saves. */
+    private var watching = false
+    private fun watchShots(on: Boolean) {
+        if (on == watching) return
+        if (on && (!prefs.clipShots || !prefs.clipChip || !Shots.allowed(this))) return
+        watching = on
+        runCatching {
+            if (on) {
+                contentResolver.registerContentObserver(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, true, shotWatcher)
+                // A screenshot taken just before the keyboard opened
+                worker.execute {
+                    val u = Shots.latest(this, Shots.CHIP_S) ?: return@execute
+                    main.post { if (u != lastShot && shown) { lastShot = u; chip = "Screenshot"; chipShot = u; main.removeCallbacks(chipGone); main.postDelayed(chipGone, Shots.CHIP_S * 1000); sync() } }
+                }
+            } else contentResolver.unregisterContentObserver(shotWatcher)
+        }
     }
 
     /** Like Gboard: a code from a message goes in the bar on its own, anything else as it is. */

@@ -101,7 +101,8 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
     /** Set by the keyboard: swiping only makes sense in normal text fields. */
     var canSwipe = true
 
-    private val pictures = LinkedHashMap<String, Bitmap>()
+    // Most recently used last, so the letters with and without shift both stay kept
+    private val pictures = LinkedHashMap<String, Bitmap>(8, .75f, true)
     private val ink = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG)
     private val fingers = SparseArray<Finger>()
     private var pressedItem: Item? = null
@@ -149,12 +150,16 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
 
     private val landscape get() = resources.configuration.let { it.screenWidthDp > it.screenHeightDp && it.screenHeightDp < 500 }
 
+    /** Room between the top bar and the first row of keys. */
+    private val under get() = p.topPad.coerceIn(0, 40).toFloat()
+
     private fun rowHeights(): FloatArray = rowHeightsAt(p.height)
 
     private fun rowHeightsAt(height: Int): FloatArray {
         val k = height / 100f * if (landscape) .74f else 1f
         val n = if (p.numberRow || page == "num") 44f else 0f
-        return floatArrayOf(n * k, 47f * k, 47f * k, 47f * k, 50f * k)
+        val e = if (p.emojiRow) 40f * k else 0f
+        return floatArrayOf(n * k, 47f * k, 47f * k, 47f * k, 50f * k, e)
     }
 
     private fun scale(width: Int) = if (landscape) dp * 1.02f else (width / 412f).coerceIn(dp * .72f, dp * 1.45f)
@@ -164,7 +169,7 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
         u = scale(w)
         val rows = rowHeights()
         val gap = 7.5f * p.gap / 50f
-        val h = TOP + BAR + UNDER + rows.sum() + gap * (rows.count { it > 0 } - 1) + 4f + p.bottomSpace
+        val h = TOP + BAR + under + rows.sum() + gap * (rows.count { it > 0 } - 1) + 4f + p.bottomSpace
         setMeasuredDimension(w, (h * u).toInt() + navInset)
     }
 
@@ -184,7 +189,7 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
         val gy = 7.5f * p.gap / 50f * u
         val h = rowHeights()
         val out = ArrayList<Key>()
-        var y = (TOP + BAR + UNDER) * u
+        var y = (TOP + BAR + under) * u
         panelTop = (y - 2 * u).toInt()
 
         fun row(list: List<Pair<Key, Float>>, units: Float, height: Float) {
@@ -205,6 +210,15 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
             }
         }
         fun del(w: Float) = Key("", act = "delete", icon = "del", accent = true) to w
+        // The emoji row: the recent ones first, then the usual ones
+        if (p.emojiRow) {
+            if (!panel) {
+                val recent = p.recentEmoji.split(' ').filter { it.isNotEmpty() }
+                val list = (recent + EMOJI_ROW).distinct().take(8)
+                row(list.map { Key(it, act = "emo:$it") to 1f }, 8f, h[5])
+            }
+            y += h[5] * u + gy
+        }
 
         val abc = page == "abc"
         val units = if (abc) maxOf(10, lang.rows[0].size, lang.rows[1].size).toFloat() else 10f
@@ -292,7 +306,9 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
     private fun layoutBar() {
         if (width == 0) return
         barRect.set(4f * u, TOP * u, width - 4f * u, (TOP + BAR) * u)
-        val r = barRect
+        // The buttons can keep clear of the bar's edge: its background stays full size
+        val pad = p.barPad.coerceIn(0, 16) * u
+        val r = RectF(barRect).apply { inset(pad, minOf(pad * .5f, 6 * u)) }
         val h = r.height()
         fun at(x: Float, w: Float) = RectF(x, r.top, x + w, r.bottom)
         val l = ArrayList<Item>()
@@ -350,7 +366,7 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
 
     private fun drawIcon(c: Canvas, name: String, cx: Float, cy: Float, size: Float, color: Int, solid: Boolean = false) {
         ink.color = color; ink.style = Paint.Style.FILL
-        Icons.draw(c, context, p.icons, name, cx, cy, size, ink, solid)
+        Icons.draw(c, context, p.icons, name, cx, cy, size, ink, solid, p.iconBody.coerceIn(0, 200) / 100f, p.iconBodyColor)
     }
 
     /** Plumpy: the label in a soft rounded body of its own colour, the letters solid and bold over it. */
@@ -360,32 +376,77 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
         ink.typeface = look.font; ink.isFakeBoldText = true; ink.textSize = size
         // Round ends take little at mid-height: the body keeps 5 dp clear of the sides
         val room = r.width() - 24 * u
-        val tw = minOf(ink.measureText(s), room)
+        var tw = minOf(ink.measureText(s), room)
         val h = size * 1.3f
-        val b = RectF(r.centerX() - tw / 2 - 6 * u, r.centerY() - h / 2, r.centerX() + tw / 2 + 6 * u, r.centerY() + h / 2)
-        b.offset(1.6f * u, 1.6f * u)
-        ink.style = Paint.Style.FILL
-        ink.color = ColorUtils.setAlphaComponent(color, (Color.alpha(color) * .32f).toInt())
-        c.drawRoundRect(b, h * .38f, h * .38f, ink)
+        val b = plate(c, r, tw + 12 * u, h, color, false)
+        // In a circle the letters keep inside the round
+        if (p.plateShape == 2) tw = minOf(tw, b.width() * .74f)
         drawText(c, s, r.centerX(), r.centerY(), size, color, tw, bold = true)
+    }
+
+    /** Which keys have a plate: chosen in Icons → Key plates. */
+    private fun plateFor(k: Key): Boolean {
+        val id = when { k.label == "=\\<" -> "sym2"; k.label != null -> "label"; else -> k.act ?: return false }
+        return id in p.plateKeys
+    }
+
+    /** The soft plate behind a key's icon or label: rounded, square or round, maybe with a fine border. Set off a little in Plumpy. */
+    private fun plate(c: Canvas, r: RectF, w0: Float, h0: Float, color: Int, icon: Boolean): RectF {
+        var w = if (icon) w0 + 9 * u else w0
+        var h = if (icon) h0 + 9 * u else h0
+        // Well inside the key: at most 70% of its height. A circle stays round, also on a narrow key
+        if (p.plateShape == 2) { val d = minOf(maxOf(w, h), r.height() * .7f, r.width() - 10 * u); w = d; h = d }
+        else { h = minOf(h, r.height() * .7f); w = minOf(w, r.width() - 14 * u) }
+        val b = RectF(r.centerX() - w / 2, r.centerY() - h / 2, r.centerX() + w / 2, r.centerY() + h / 2)
+        if (p.icons == "plumpy") b.offset(1.6f * u, 1.6f * u)
+        val rad = when (p.plateShape) { 1 -> 3 * u; 2 -> minOf(w, h) / 2; else -> minOf(w, h) * .38f }
+        ink.style = Paint.Style.FILL
+        ink.color = ColorUtils.setAlphaComponent(color, (Color.alpha(color) * p.plateAlpha.coerceIn(0, 100) / 100f).toInt())
+        c.drawRoundRect(b, rad, rad, ink)
+        if (p.plateBorder) {
+            ink.style = Paint.Style.STROKE; ink.strokeWidth = 1.3f * u
+            ink.color = ColorUtils.setAlphaComponent(color, (Color.alpha(color) * .75f).toInt())
+            c.drawRoundRect(RectF(b).apply { inset(.65f * u, .65f * u) }, rad, rad, ink)
+            ink.style = Paint.Style.FILL
+        }
+        return b
     }
 
     private fun drawKey(c: Canvas, k: Key, pressed: Boolean = false) {
         val r = k.r
         if (k.act == "space") { drawSpace(c, k, pressed); return }
+        if (k.act?.startsWith("emo:") == true) {
+            // Flat on the background, like the emoji in Gboard's row
+            if (pressed) { ink.style = Paint.Style.FILL; ink.color = if (look.dark) 0x26FFFFFF else 0x16000000; c.drawRoundRect(r, r.height() / 2, r.height() / 2, ink) }
+            drawText(c, k.out, r.centerX(), r.centerY(), minOf(r.height() * .58f, 24 * u), look.text, r.width() * .9f)
+            return
+        }
         look.glass(c, k.path, r, if (k.accent) look.accentFill() else null, pressed, edge = look.edgeFor(k.accent))
         val color = if (k.accent) look.accentText() else look.text
         val fs = p.fontSize / 100f * u
         val up = shift > 0 && page == "abc"
         when {
+            k.icon != null && plateFor(k) -> { val s = 24 * u * (.5f + p.fontSize / 200f) * p.iconSize / 100f; plate(c, r, s, s, color, true); drawIcon(c, if (k.act == "shift" && shift == 2) "caps" else k.icon, r.centerX(), r.centerY(), s, color) }
             k.icon != null -> drawIcon(c, if (k.act == "shift" && shift == 2) "caps" else k.icon, r.centerX(), r.centerY(), 24 * u * (.5f + p.fontSize / 200f) * p.iconSize / 100f, color)
-            k.label != null && p.icons == "plumpy" -> plumpyLabel(c, k.label, r, 17 * fs, color)
+            k.label != null && plateFor(k) -> plumpyLabel(c, k.label, r, 17 * fs, color)
             k.label != null -> drawText(c, k.label, r.centerX(), r.centerY(), 17 * fs, color, r.width() * .8f)
             else -> {
                 val hint = k.hint?.takeIf { p.hints && !(up && lang.shifted != null) }
-                val y = r.centerY() + if (k.accent) 5 * u else if (hint != null) 2.5f * u else 0f
+                val hs = (if (lang.shifted != null) 11.5f else 10f) * u * p.hintSize.coerceIn(50, 200) / 100f
+                // The letter makes way for the symbol: down from one at the top, up from one at the bottom
+                val away = when { hint == null -> 0f; p.hintPlace == 3 -> -2.5f * u; p.hintPlace == 2 -> 2.5f * u + hs * .25f; else -> 2.5f * u }
+                val y = r.centerY() + if (k.accent) 5 * u else away
                 drawText(c, if (up) k.upper else k.out, r.centerX(), y, 23 * fs, color, r.width() * .92f)
-                if (hint != null) drawText(c, hint, r.right - 7.5f * u, r.top + 9 * u, (if (lang.shifted != null) 11.5f else 10f) * u, look.text2, 13 * u)
+                if (hint != null) {
+                    val side = 4 * u + hs * .35f; val top = 3 * u + hs * .6f
+                    val (hx, hy) = when (p.hintPlace) {
+                        1 -> r.left + side to r.top + top
+                        2 -> r.centerX() to r.top + top
+                        3 -> r.right - side to r.bottom - top
+                        else -> r.right - side to r.top + top
+                    }
+                    drawText(c, hint, hx, hy, hs, look.text2, hs * 1.3f)
+                }
             }
         }
         if (k.act == "shift" && shift == 1) { ink.color = color; c.drawCircle(r.centerX(), r.bottom - 7 * u, 2 * u, ink) }
@@ -486,7 +547,7 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
         for (k in keys) if (k.accent) look.accentGlow(c, k.r)
         for (k in keys) drawKey(c, k)
         if (!handRect.isEmpty) { look.glass(c, look.pill(handRect), handRect); drawIcon(c, "close", handRect.centerX(), handRect.centerY(), 20 * u, look.text) }
-        if (pictures.size >= 3) pictures.remove(pictures.keys.first())
+        if (pictures.size >= 4) pictures.remove(pictures.keys.first())
         pictures[id] = b
         return b
     }
@@ -506,7 +567,7 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
     private fun endResize() { resizing = false; dragY = Float.NaN; invalidate() }
 
     private fun drawResize(c: Canvas) {
-        val top = (TOP + BAR + UNDER) * u
+        val top = (TOP + BAR + under) * u
         ink.style = Paint.Style.FILL
         ink.color = ColorUtils.setAlphaComponent(if (look.dark) Color.BLACK else Color.WHITE, 170)
         c.drawRect(0f, top - 4 * u, width.toFloat(), height.toFloat(), ink)
@@ -551,13 +612,16 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
             val now = SystemClock.uptimeMillis()
             var live = false
             // On a layer of its own, each piece replacing what is under it: where pieces overlap the line does not get darker
-            val layer = c.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), null)
-            ink.xfermode = REPLACE
-            for (i in 0 until fingers.size()) if (drawTrail(c, fingers.valueAt(i), now)) live = true
-            val it = fading.iterator()
-            while (it.hasNext()) if (drawTrail(c, it.next(), now)) live = true else it.remove()
-            ink.xfermode = null
-            c.restoreToCount(layer)
+            // A soft wide glow first, on its own layer, then the line itself over it
+            for (glow in if (p.trailGlow) listOf(true, false) else listOf(false)) {
+                val layer = c.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), null)
+                ink.xfermode = REPLACE
+                for (i in 0 until fingers.size()) if (drawTrail(c, fingers.valueAt(i), now, glow)) live = true
+                if (glow) { for (f in fading) drawTrail(c, f, now, true) }
+                else { val it = fading.iterator(); while (it.hasNext()) if (drawTrail(c, it.next(), now)) live = true else it.remove() }
+                ink.xfermode = null
+                c.restoreToCount(layer)
+            }
             if (live) postInvalidateOnAnimation()
         }
         for (i in 0 until fingers.size()) drawBubble(c, fingers.valueAt(i))
@@ -582,23 +646,26 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
             val tinted = filled && !back && (style == 4 || style == 7)
             // Compact: the background keeps clear of its neighbours, and the icon keeps clear of the background's edge
             val iconPx = 18 * u * p.iconSize / 100f * (if (end) p.barSideSize else p.barIconSize) / 100f
-            val room = minOf(h, r.width()) / 2
+            val room = minOf(r.height(), r.width()) / 2
             // The background grows with a bigger icon, as far as there is room
-            val d = minOf(room - 2 * u, maxOf(19 * u, iconPx / 2 + 6 * u))
-            val shown = if (filled) minOf(iconPx, (d - 5.5f * u) * 2) else minOf(iconPx, room * 2 - 4 * u)
+            val base = minOf(room - 2 * u, maxOf(19 * u, iconPx / 2 + 6 * u))
+            // Its own size on top: the icon does not shrink with it, and it never leaves the bar
+            val d = (base * p.barRing.coerceIn(40, 140) / 100f).coerceAtMost(room)
+            val ringLine = p.barRingLine.coerceIn(30, 300) / 100f
+            val shown = if (filled) minOf(iconPx, (base - 5.5f * u) * 2) else minOf(iconPx, room * 2 - 4 * u)
             if (filled) {
                 val q = RectF(cx - d, cy - d, cx + d, cy + d)
                 when {
                     onColour -> look.glass(c, look.pill(q), q, look.accent, flat = true)
-                    style == 2 -> { ink.style = Paint.Style.STROKE; ink.strokeWidth = 1.3f * u; ink.color = ColorUtils.setAlphaComponent(look.text, 110); c.drawCircle(cx, cy, d - .7f * u, ink); ink.style = Paint.Style.FILL }
+                    style == 2 -> { ink.style = Paint.Style.STROKE; ink.strokeWidth = 1.3f * u * ringLine; ink.color = ColorUtils.setAlphaComponent(look.text, 110); c.drawCircle(cx, cy, d - .7f * u, ink); ink.style = Paint.Style.FILL }
                     style == 3 -> { ink.color = ColorUtils.setAlphaComponent(look.text, if (look.dark) 34 else 22); c.drawCircle(cx, cy, d, ink) }
                     style == 4 -> { ink.color = ColorUtils.setAlphaComponent(look.accent, if (look.dark) 70 else 52); c.drawCircle(cx, cy, d, ink) }
                     // Gradient: the theme colour, lighter at the top
                     style == 5 -> { ink.shader = android.graphics.LinearGradient(cx, cy - d, cx, cy + d, ColorUtils.blendARGB(look.accent, Color.WHITE, .3f), ColorUtils.blendARGB(look.accent, Color.BLACK, .15f), android.graphics.Shader.TileMode.CLAMP); c.drawCircle(cx, cy, d, ink); ink.shader = null }
                     // Frosted white
-                    style == 6 -> { ink.color = if (look.dark) 0x38FFFFFF else 0xC8FFFFFF.toInt(); c.drawCircle(cx, cy, d, ink); ink.style = Paint.Style.STROKE; ink.strokeWidth = u; ink.color = 0x66FFFFFF; c.drawCircle(cx, cy, d - .5f * u, ink); ink.style = Paint.Style.FILL }
+                    style == 6 -> { ink.color = if (look.dark) 0x38FFFFFF else 0xC8FFFFFF.toInt(); c.drawCircle(cx, cy, d, ink); ink.style = Paint.Style.STROKE; ink.strokeWidth = u * ringLine; ink.color = 0x66FFFFFF; c.drawCircle(cx, cy, d - .5f * u, ink); ink.style = Paint.Style.FILL }
                     // Neon: a glowing ring of the theme colour
-                    style == 7 -> { ink.style = Paint.Style.STROKE; for (i in 3 downTo 1) { ink.strokeWidth = (1.4f + i * 2f) * u; ink.color = ColorUtils.setAlphaComponent(look.accent, 40 / i); c.drawCircle(cx, cy, d - u, ink) }; ink.strokeWidth = 1.6f * u; ink.color = look.accent; c.drawCircle(cx, cy, d - u, ink); ink.style = Paint.Style.FILL }
+                    style == 7 -> { ink.style = Paint.Style.STROKE; for (i in 3 downTo 1) { ink.strokeWidth = (1.4f + i * 2f) * u * ringLine; ink.color = ColorUtils.setAlphaComponent(look.accent, 40 / i); c.drawCircle(cx, cy, d - u, ink) }; ink.strokeWidth = 1.6f * u * ringLine; ink.color = look.accent; c.drawCircle(cx, cy, d - u, ink); ink.style = Paint.Style.FILL }
                     // Like the keys: their glass, depth and border
                     style == 8 -> look.glass(c, look.pill(q), q)
                     else -> look.glass(c, look.pill(q), q, null, flat = true)
@@ -664,33 +731,58 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
     private val ribbon = Path()
 
     /** A tapering, fading line; false when nothing of it is left to draw. */
-    private fun drawTrail(c: Canvas, f: Finger, now: Long): Boolean {
+    private fun drawTrail(c: Canvas, f: Finger, now: Long, glow: Boolean = false): Boolean {
         if (!f.swiping) return false
         val n = f.xs.size
-        // Thick like Gboard's, and as thick as asked for
-        val head = 12f * u * p.trailWidth.coerceIn(30, 250) / 100f
+        // Thick like Gboard's, and as thick as asked for; the glow wider and faint
+        val head = 12f * u * p.trailWidth.coerceIn(30, 250) / 100f * (if (glow) 2.4f else 1f)
+        val strength = if (glow) 60f else 235f
         ink.style = Paint.Style.FILL
         var any = false
-        for (j in 1 until n) {
-            val age2 = now - f.ts[j]
-            if (age2 >= TRAIL_MS) continue
-            any = true
-            val a1 = 1f - (now - f.ts[j - 1]).coerceAtMost(TRAIL_MS) / TRAIL_MS.toFloat()
-            val a2 = 1f - age2 / TRAIL_MS.toFloat()
-            val w1 = head / 2 * (.12f + .88f * a1); val w2 = head / 2 * (.12f + .88f * a2)
-            val x1 = f.xs[j - 1]; val y1 = f.ys[j - 1]; val x2 = f.xs[j]; val y2 = f.ys[j]
-            val len = hypot(x2 - x1, y2 - y1)
-            if (len < .01f) continue
-            val nx = -(y2 - y1) / len; val ny = (x2 - x1) / len
-            ribbon.rewind()
-            ribbon.moveTo(x1 + nx * w1, y1 + ny * w1); ribbon.lineTo(x2 + nx * w2, y2 + ny * w2)
-            ribbon.lineTo(x2 - nx * w2, y2 - ny * w2); ribbon.lineTo(x1 - nx * w1, y1 - ny * w1); ribbon.close()
-            ink.color = ColorUtils.setAlphaComponent(look.accent, (235 * a2).toInt())
-            c.drawPath(ribbon, ink)
-            // Round joints, so a thick line has no notches at its bends
-            c.drawCircle(x2, y2, w2, ink)
+        var dist = 0f
+        fun age(t: Float) = 1f - (now - t).coerceIn(0f, TRAIL_MS.toFloat()) / TRAIL_MS
+        fun colour(a: Float, at: Float): Int {
+            val base = when (p.trailColor) {
+                1 -> if (look.dark || glow) Color.WHITE else 0xFF3A3F47.toInt()
+                2 -> Color.HSVToColor(floatArrayOf((at / (u * 3f)) % 360f, .75f, 1f))
+                else -> look.accent
+            }
+            return ColorUtils.setAlphaComponent(base, (strength * a).toInt())
         }
-        if (!f.done) { ink.color = ColorUtils.setAlphaComponent(look.accent, 235); c.drawCircle(f.xs.last(), f.ys.last(), head / 2, ink); any = true }
+        // Catmull-Rom between the touch points: a smooth curve, not a line of straight pieces
+        fun curve(v: List<Float>, j: Int, t: Float): Float {
+            val p0 = v[maxOf(j - 2, 0)]; val p1 = v[j - 1]; val p2 = v[j]; val p3 = v[minOf(j + 1, n - 1)]
+            return .5f * (2 * p1 + (p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (3 * p1 - p0 - 3 * p2 + p3) * t * t * t)
+        }
+        for (j in 1 until n) {
+            val x0 = f.xs[j - 1]; val y0 = f.ys[j - 1]
+            val step = hypot(f.xs[j] - x0, f.ys[j] - y0)
+            if (now - f.ts[j] >= TRAIL_MS) { dist += step; continue }
+            any = true
+            val parts = if (step > 6 * u) 4 else if (step > 2 * u) 2 else 1
+            var px = x0; var py = y0; var pa = age(f.ts[j - 1].toFloat())
+            for (s in 1..parts) {
+                val t = s / parts.toFloat()
+                val x = curve(f.xs, j, t); val y = curve(f.ys, j, t)
+                val a = age(f.ts[j - 1] + (f.ts[j] - f.ts[j - 1]) * t)
+                val w1 = head / 2 * (.12f + .88f * pa); val w2 = head / 2 * (.12f + .88f * a)
+                val len = hypot(x - px, y - py)
+                dist += len
+                if (len >= .01f) {
+                    val nx = -(y - py) / len; val ny = (x - px) / len
+                    ribbon.rewind()
+                    ribbon.moveTo(px + nx * w1, py + ny * w1); ribbon.lineTo(x + nx * w2, y + ny * w2)
+                    ribbon.lineTo(x - nx * w2, y - ny * w2); ribbon.lineTo(px - nx * w1, py - ny * w1); ribbon.close()
+                    ink.color = colour(a, dist)
+                    c.drawPath(ribbon, ink)
+                    // Round joints, so a thick line has no notches at its bends
+                    c.drawCircle(x, y, w2, ink)
+                }
+                px = x; py = y; pa = a
+            }
+        }
+        // The dot under a finger held still needs no new frames: moving it redraws by itself
+        if (!f.done) { ink.color = colour(1f, dist); c.drawCircle(f.xs.last(), f.ys.last(), head / 2, ink) }
         return any
     }
 
@@ -960,6 +1052,7 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
     private fun nameOf(id: Int): String {
         if (id >= 1000) { val b = bar.getOrNull(id - 1000) ?: return "key"; return if (b.word >= 0) b.text!! else if (b.act == "chip") "Paste " + b.text else NAMES[b.act] ?: b.act }
         val k = keys.getOrNull(id) ?: return "key"
+        if (k.act?.startsWith("emo:") == true) return k.out
         return k.act?.let { NAMES[it] ?: it } ?: SPOKEN[k.out] ?: if (shift > 0) k.upper else k.out
     }
 
@@ -968,9 +1061,9 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
         (keys.firstOrNull { it.act == what || it.act == null && it.out == what }?.r ?: bar.firstOrNull { it.act == what || it.text == what }?.r)?.let { it.centerX() to it.centerY() }
 
     private companion object {
+        val EMOJI_ROW = listOf("😂", "❤️", "👍", "😊", "🙏", "😭", "🔥", "😍", "🥰", "😅")
         const val TOP = 5f
         const val BAR = 36f
-        const val UNDER = 9f
         val MIDDLE = intArrayOf(1, 0, 2)
         val ROUND = setOf("sym", "abc", "enter", "space")
         val ENDS = setOf("grid", "mic", "tools", "search_close")

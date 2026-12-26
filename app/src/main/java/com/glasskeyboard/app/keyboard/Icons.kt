@@ -61,7 +61,7 @@ object Icons {
     }
 
     /** Draws [name] centred on [cx],[cy]. */
-    @Synchronized fun draw(c: Canvas, context: Context, pack: String, name: String, cx: Float, cy: Float, size: Float, paint: Paint, solid: Boolean = false) {
+    @Synchronized fun draw(c: Canvas, context: Context, pack: String, name: String, cx: Float, cy: Float, size: Float, paint: Paint, solid: Boolean = false, bodyAmount: Float = 1f, bodyColor: Int = 0) {
         val icon = get(context, pack, name) ?: return
         val a = paint.alpha
         val s = size / icon.size
@@ -89,6 +89,14 @@ object Icons {
                 continue
             }
             // Plumpy: soft shapes and solid details in the same colour; details (-1) are solid
+            if (body && (bodyAmount != 1f || bodyColor != 0)) {
+                // The soft body, as strong and in the colour asked for
+                if (bodyAmount <= 0f) continue
+                soft.color = if (bodyColor != 0) bodyColor else paint.color
+                soft.alpha = (a * o * bodyAmount).toInt().coerceIn(0, 255)
+                c.drawPath(out, soft)
+                continue
+            }
             paint.alpha = (a * (if (o < 0) 1f else o)).toInt()
             c.drawPath(out, paint)
         }
@@ -96,6 +104,7 @@ object Icons {
     }
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val soft = Paint(Paint.ANTI_ALIAS_FLAG)
     private val frost = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; setShadowLayer(1.2f, 0f, .6f, 0x40000000) }
 
     private fun lighter(c: Int) = androidx.core.graphics.ColorUtils.blendARGB(c, Color.WHITE, .35f)
