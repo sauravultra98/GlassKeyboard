@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.13.0
+
+- **Crimson glass**: a new theme pack with bright white glass and soft pastel light in light mode, dark glass over a red glow in dark mode, red keys, a glass top bar and the G on a round plate (Theme → Theme packs). Its colours are also a new preset, Crimson
+- **Any icon from your icon pack on the space bar**: Space bar → Logo → Pack icon, with a logo size slider
+- **Space bar picture**: fill the bar or show the whole picture centred, and keep the logo on top of it or not
+
 ## v1.12.0
 
 - **Reset any setting on its own**: a reset button shows next to each setting that is not at its default; tap it to put the default back. With separate light and dark looks it resets the look you are changing

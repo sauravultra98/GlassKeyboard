@@ -48,8 +48,8 @@ object Packs {
         fun look(vararg extra: Pair<String, String>) = JSONObject().apply { (common + extra).forEach { (k, v) -> put(k, v) } }
         return JSONObject().apply {
             put("glassKeyboardPack", 1); put("name", "Crimson glass")
-            put("light", look("glass" to "i55", "key_light" to "i0"))
-            put("dark", look("glass" to "i45", "key_dark" to "i8"))
+            put("light", look("glass" to "i72", "frost" to "i45", "key_light" to "i0"))
+            put("dark", look("glass" to "i62", "key_dark" to "i5"))
         }
     }
 
