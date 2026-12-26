@@ -4,7 +4,16 @@
 
 - **Key plates** (Icons → Key plates): a soft shape behind the icon or label of the keys you pick (?123 / ABC, =\\<, shift, delete, enter, emoji), in any icon pack. Rounded, square or circle, with or without a fine border, and as strong as you like
 - **Uses less battery**: the screenshot watcher runs only while the keyboard is open (it used to wake up for every picture any app saved), small changes like a new recent emoji no longer redraw the whole keyboard, shift no longer redraws all the keys, the swipe trail stops drawing when your finger rests, and the update check runs twice a day instead of four times
-- **Key plates** are smaller, well inside the keys
+- **Key plates** are smaller, well inside the keys. Circle plates stay round on narrow keys (the emoji key), and ?123 keeps inside its circle
+- **Top bar circles** (Layout → Top bar): their own size, apart from the icons, and how thick their line is
+- **Bar padding**: keeps the buttons and their circles clear of the bar background's edge
+- **Better glide typing**: follows the line more closely and checks that every sharp turn of your finger is at a letter of the word
+- **Smoother swipe trail**: a curve instead of straight pieces, with a soft glow (can be turned off) and a colour of your choice: theme, white or rainbow
+- **Icon background** (Icons): how strong the soft shape inside Plumpy's icons is, and its colour
+- **Accent keys colour** on the Theme page: your own colour for shift, enter and the other coloured keys, in light and dark
+- **Emoji row**: a row of emoji above the keys, your recent ones first (Layout)
+- **Corner symbols**: their size and place (top right, top left, top middle or bottom right)
+- **Top row padding**: the room between the top bar and the first row of keys
 
 ## v1.18.0
 

@@ -351,6 +351,17 @@ private fun ThemePage(p: Prefs) {
                 }
             }
         }
+        // The coloured keys can have a colour of their own, apart from the accent
+        row {
+            ColourRow("Accent keys colour", p.accentKeyColor, true, "Shift, delete, enter, ?123 and the other coloured keys, in light and dark. Automatic uses the accent colour.", reset = if (p.accentKeyColor != 0) ({ for (l in listOf(p.day, p.day.night)) l.accentKeyColor = 0 }) else null) { c ->
+                for (l in listOf(p.day, p.day.night)) l.accentKeyColor = c
+            }
+        }
+        if (p.accentKeyColor != 0) row {
+            ColourRow("Letters on accent keys", p.accentKeyText, true, "Automatic picks black or white, whichever reads best", reset = if (p.accentKeyText != 0) ({ for (l in listOf(p.day, p.day.night)) l.accentKeyText = 0 }) else null) { c ->
+                for (l in listOf(p.day, p.day.night)) l.accentKeyText = c
+            }
+        }
     }
     Group("Mode") {
         row { ChoiceRow(null, listOf(0 to "Follow phone", 1 to "Light", 2 to "Dark"), p.mode, reset = p.resetFor("mode")) { p.mode = it } }
@@ -548,6 +559,11 @@ private fun IconsPage(p: Prefs) {
             row { SliderRow("Strength", p.plateAlpha, 5..100, "How strong the plate's colour is", reset = p.resetFor("plateAlpha")) { p.plateAlpha = it } }
         }
     }
+    // The soft second layer inside Plumpy's icons (and the other two-tone packs)
+    Group("Icon background") {
+        row { SliderRow("Icon background strength", p.iconBody, 0..200, "The soft shape inside two-tone icons like Plumpy's. 0 leaves only the lines", "%", reset = p.resetFor("iconBody")) { p.iconBody = it } }
+        row { ColourRow("Icon background colour", p.iconBodyColor, true, "Automatic uses the icon's own colour", reset = p.resetFor("iconBodyColor")) { p.iconBodyColor = it } }
+    }
     Group("Icon packs") {
         for ((id, name) in PackIcons.packs) row {
             Column(Modifier.fillMaxWidth().clickable { p.icons = id }.padding(horizontal = 18.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -605,6 +621,8 @@ private fun TypingPage(p: Prefs) {
         row { SwitchRow(Icons.Rounded.Gesture, "Enable glide typing", "Slide through the letters of a word", p.swipe, reset = p.resetFor("swipe")) { p.swipe = it } }
         if (p.swipe) row { SwitchRow(null, "Show gesture trail", null, p.trail, reset = p.resetFor("trail")) { p.trail = it } }
         if (p.swipe && p.trail) row { SliderRow("Trail thickness", p.trailWidth, 40..200, reset = p.resetFor("trailWidth")) { p.trailWidth = it } }
+        if (p.swipe && p.trail) row { ChoiceRow("Trail colour", listOf(0 to "Theme", 1 to "White", 2 to "Rainbow"), p.trailColor, reset = p.resetFor("trailColor")) { p.trailColor = it } }
+        if (p.swipe && p.trail) row { SwitchRow(null, "Trail glow", "A soft light round the gesture line", p.trailGlow, reset = p.resetFor("trailGlow")) { p.trailGlow = it } }
         row { SwitchRow(null, "Enable gesture delete", "Slide left from the delete key to delete whole words", p.deleteSwipe, reset = p.resetFor("deleteSwipe")) { p.deleteSwipe = it } }
         row { SwitchRow(null, "Enable gesture cursor control", "Slide along the space bar to move the cursor", p.spaceCursor, reset = p.resetFor("spaceCursor")) { p.spaceCursor = it } }
     }
@@ -628,8 +646,12 @@ object Learned { @Volatile var cleared = 0 }
 private fun LayoutPage(p: Prefs) {
     Group("Layout") {
         row { SwitchRow(null, "Number row", null, p.numberRow, reset = p.resetFor("numberRow")) { p.numberRow = it } }
+        row { SwitchRow(null, "Emoji row", "A row of emoji above the keys, your recent ones first", p.emojiRow, reset = p.resetFor("emojiRow")) { p.emojiRow = it } }
         row { SwitchRow(null, "Emoji key", "Next to the space bar; without it the space bar is wider", p.emojiKey, reset = p.resetFor("emojiKey")) { p.emojiKey = it } }
         row { SwitchRow(null, "Corner symbols", "Hold a key to type them, shown or not", p.hints, reset = p.resetFor("hints")) { p.hints = it } }
+        if (p.hints) row { SliderRow("Corner symbol size", p.hintSize, 50..200, "The small symbols on the letter keys", "%", reset = p.resetFor("hintSize")) { p.hintSize = it } }
+        if (p.hints) row { ChoiceRow("Corner symbol place", listOf(0 to "Top right", 1 to "Top left", 2 to "Top middle", 3 to "Bottom right"), p.hintPlace, reset = p.resetFor("hintPlace")) { p.hintPlace = it } }
+        row { SliderRow("Top row padding", p.topPad, 0..30, "Room between the top bar and the first row of keys", " dp", reset = p.resetFor("topPad")) { p.topPad = it } }
         row { SwitchRow(null, "Letter bubble", "Shows the letter above your finger", p.popup, reset = p.resetFor("popup")) { p.popup = it } }
         row { ChoiceRow("One hand", listOf(-1 to "Left", 0 to "Off", 1 to "Right"), p.oneHand, reset = p.resetFor("oneHand")) { p.oneHand = it } }
         row { SliderRow("Hold time", p.holdMs, 180..700, "Before a held key shows its symbols", " ms", reset = p.resetFor("holdMs")) { p.holdMs = it } }
@@ -638,10 +660,13 @@ private fun LayoutPage(p: Prefs) {
         row { ChoiceRow("Bar background", listOf(0 to "Flat, like Gboard", 1 to "Glass", 2 to "Solid", 3 to "Theme tint", 4 to "Outline", 5 to "Colour fade"), p.barStyle, reset = p.resetFor("barStyle")) { p.barStyle = it } }
         row { SliderRow("Middle icon size", p.barIconSize, 60..160, "The buttons between the ends; their backgrounds grow with them", reset = p.resetFor("barIconSize")) { p.barIconSize = it } }
         row { SliderRow("Side icon size", p.barSideSize, 60..160, "The grid and the microphone at the ends", reset = p.resetFor("barSideSize")) { p.barSideSize = it } }
+        row { SliderRow("Bar padding", p.barPad, 0..16, "Keeps the buttons and their circles clear of the bar background's edge", " dp", reset = p.resetFor("barPad")) { p.barPad = it } }
         row { ChoiceRow("Icon backgrounds", listOf(0 to "None", 1 to "Corners", 3 to "Centre", 2 to "All"), p.barButtons, "Corners: the grid and microphone; centre: the buttons between them", reset = p.resetFor("barButtons")) { p.barButtons = it } }
         val styles = listOf(0 to "Glass", 1 to "Colour", 5 to "Gradient", 4 to "Tinted", 7 to "Neon", 6 to "Frosted white", 8 to "Like the keys", 2 to "Outline", 3 to "Soft")
         if (p.barButtons == 1 || p.barButtons == 2) row { ChoiceRow("Corner buttons", styles, p.barFill, "The grid and the microphone", reset = p.resetFor("barFill")) { p.barFill = it } }
         if (p.barButtons == 2 || p.barButtons == 3) row { ChoiceRow("Centre buttons", styles, p.barFillCentre, "The buttons between them", reset = p.resetFor("barFillCentre")) { p.barFillCentre = it } }
+        if (p.barButtons != 0) row { SliderRow("Circle size", p.barRing, 40..140, "The round backgrounds only: the icons keep their own size", "%", reset = p.resetFor("barRing")) { p.barRing = it } }
+        if (p.barButtons != 0) row { SliderRow("Circle line", p.barRingLine, 30..300, "How thick the outline, neon and frosted circles are", "%", reset = p.resetFor("barRingLine")) { p.barRingLine = it } }
         row { Text("On the keyboard: hold a button in the bar to take it off, hold a tool in the grid to put it in the bar.", Modifier.padding(horizontal = 18.dp, vertical = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall) }
         row { SwitchRow(null, "Grid button", "At the left end; all tools are also in Settings", p.barGrid, reset = p.resetFor("barGrid")) { p.barGrid = it } }
         row { SwitchRow(null, "Microphone button", "At the right end", p.barMic, reset = p.resetFor("barMic")) { p.barMic = it } }

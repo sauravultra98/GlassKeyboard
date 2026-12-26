@@ -370,6 +370,8 @@ class GlassKeyboardService : InputMethodService(), Actions, PanelHost {
     override fun act(name: String) {
         // Holding a button in the bar takes it off; holding a tool in the grid puts it in the bar
         if (name.startsWith("unpin:") || name.startsWith("pin:")) { pin(name.substringAfter(":"), name.startsWith("pin:")); return }
+        // A tap in the emoji row: written, and kept as a recent one (the row reorders the next time it is laid out)
+        if (name.startsWith("emo:")) { val e = name.removePrefix("emo:"); type(e); Panels.remember(prefs, e); return }
         when (name) {
             "abc" -> { val num = panel != null && view?.page == "num"; close(); if (!num) view?.setKeys(page = "abc"); sync() }
             "sym", "sym2" -> view?.setKeys(page = name)

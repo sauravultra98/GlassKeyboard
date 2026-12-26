@@ -58,7 +58,15 @@ class Prefs private constructor(context: Context, private val base: Prefs? = nul
     var plates by string("plates", "auto")         // keys with a soft plate behind their icon or label: label, sym2, shift, delete, enter, emoji; "auto" Plumpy's own
     var plateShape by int("plate_shape", 0)        // 0 rounded, 1 square, 2 circle
     var plateBorder by bool("plate_border", false) // a fine line round the plate
-    var plateAlpha by int("plate_alpha", 32)       // how strong the plate is, in %        // how much of its row a key fills, in %
+    var plateAlpha by int("plate_alpha", 32)       // how strong the plate is, in %
+    var barRing by int("bar_ring", 100)            // the round backgrounds of the top bar's buttons, in %
+    var barRingLine by int("bar_ring_line", 100)   // the line of the outline and neon backgrounds, in %
+    var barPad by int("bar_pad", 0)                // room between the bar's edge and its buttons, in dp
+    var iconBody by int("icon_body", 100)          // the soft body of Plumpy-like icons, in %: 0 leaves only the solid lines
+    var iconBodyColor by int("icon_body_color", 0) // its colour; 0 the icon's own
+    var hintSize by int("hint_size", 100)          // the corner symbols on the keys, in %
+    var hintPlace by int("hint_place", 0)          // 0 top right, 1 top left, 2 top middle, 3 bottom right
+    var topPad by int("top_pad", 9)                // room between the top bar and the first row of keys, in dp
     var liquidBg by int("liquid_bg", 0)            // liquid glass on the keyboard's background: a sheet with a bright edge
     var photo by bool("photo", false)
     var photoDim by int("photo_dim", 20)
@@ -145,6 +153,9 @@ class Prefs private constructor(context: Context, private val base: Prefs? = nul
     var trail by bool("trail", true)
     var smartTouch by bool("smart_touch", true)   // a tap near the edge of two keys goes to the one that makes a word
     var trailWidth by int("trail_width", 100)     // how thick the swipe line is, in %
+    var trailColor by int("trail_color", 0)       // 0 the theme colour, 1 white, 2 rainbow
+    var trailGlow by bool("trail_glow", true)     // a soft light round the line
+    var emojiRow by bool("emoji_row", false)      // a row of emoji above the keys: the recent ones first
     var learn by bool("learn", true)
     var popup by bool("popup", true)
     var emojiSuggest by bool("emoji_suggest", true)   // an emoji for the word in the suggestion bar
@@ -276,7 +287,8 @@ class Prefs private constructor(context: Context, private val base: Prefs? = nul
         /** Everything that makes up the look: reset, the dark look and theme packs work with these. */
         val LOOK = listOf("preset", "color_source", "accent", "accent_sat", "bar_buttons", "bar_fill", "bar_fill_centre", "tint", "accent_only", "monet_style", "monet_tint", "monet_level", "monet_accent", "pitch_black", "glow", "photo", "photo_dim", "photo_blur", "plain", "plain_light", "plain_dark", "key_dark", "key_black", "space_round", "key_light", "round_accent", "badge_style", "icon_size", "shape", "roundness", "glass_on", "glass_when", "depth_when", "black_keys", "glass", "frost",
                 "shine", "border", "border_color", "border_alpha", "border_style", "border_on", "shadow", "depth", "gap", "height", "key_color", "text_color", "special", "font", "font_size", "font_bold", "bottom_space",
-                "logo", "logo_text", "logo_color", "badge", "space_fill", "space_color", "icons", "bar_style", "glow_size", "accent_glow", "space_fit", "space_logo", "logo_size", "liquid", "liquid_bg", "key_clear", "accent_key_color", "accent_key_text", "key_width", "border_exact", "space_glass", "bar_icon_size", "bar_side_size", "key_height", "plates", "plate_shape", "plate_border", "plate_alpha")
+                "logo", "logo_text", "logo_color", "badge", "space_fill", "space_color", "icons", "bar_style", "glow_size", "accent_glow", "space_fit", "space_logo", "logo_size", "liquid", "liquid_bg", "key_clear", "accent_key_color", "accent_key_text", "key_width", "border_exact", "space_glass", "bar_icon_size", "bar_side_size", "key_height", "plates", "plate_shape", "plate_border", "plate_alpha",
+                "bar_ring", "bar_ring_line", "bar_pad", "icon_body", "icon_body_color", "hint_size", "hint_place", "top_pad")
         private val LOOK_SET = LOOK.toHashSet()
 
         @Volatile private var it: Prefs? = null
