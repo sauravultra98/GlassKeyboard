@@ -335,6 +335,11 @@ class KeyboardTest {
         look("glass_light_only_dark", true) { glassWhen = 1; depthWhen = 1 }
         look("crimson_light", false) { applyPack(Packs.builtIn()[0].second) }
         look("crimson_dark", true) { applyPack(Packs.builtIn()[0].second) }
+        v.navInset = 130
+        look("crimson_dark_navbar", true) { applyPack(Packs.builtIn()[0].second) }
+        look("crimson_light_navbar", false) { applyPack(Packs.builtIn()[0].second) }
+        v.navInset = 0
+        look("glow_big_accent_glow", false) { glowSize = 200; accentGlow = 90 }
         look("space_pack_icon_big", false) { logo = "icon:palette"; logoSize = 150; icons = "aurora" }
         look("separate_dark_look", true) { split = true; night.preset = "sunset"; night.shape = "pill"; night.icons = "plumpy"; night.accent = 0xFF22AA66.toInt(); night.colorSource = 2 }
         look("separate_light_look", false) { split = true; night.preset = "sunset"; night.shape = "pill" }

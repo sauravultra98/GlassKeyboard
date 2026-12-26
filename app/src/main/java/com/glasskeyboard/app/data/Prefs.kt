@@ -43,6 +43,8 @@ class Prefs private constructor(context: Context, private val base: Prefs? = nul
     var monetAccent by bool("monet_accent", true)   // coloured keys take the Monet colour too
     var pitchBlack by bool("pitch_black", false)
     var glow by int("glow", 100)
+    var glowSize by int("glow_size", 100)          // how far the soft colours spread
+    var accentGlow by int("accent_glow", 0)        // a soft light of the theme colour around the coloured keys
     var photo by bool("photo", false)
     var photoDim by int("photo_dim", 20)
     var photoBlur by int("photo_blur", 0)
@@ -139,6 +141,11 @@ class Prefs private constructor(context: Context, private val base: Prefs? = nul
     var recentEmoji by string("recent_emoji", "")
 
     // The app itself
+    // The settings app's own look
+    var appColors by int("app_colors", 0)          // 0 like the keyboard, 1 Monet (wallpaper), 2 my colours
+    var appAccentLight by int("app_accent_light", 0xFFD23355.toInt())
+    var appAccentDark by int("app_accent_dark", 0xFFF0506E.toInt())
+    var appBlack by bool("app_black", false)        // pitch black app in dark mode
     var autoUpdate by bool("auto_update", true)
 
     val languageList: List<String> get() = languages.split(",").filter { Languages.has(it) }.ifEmpty { listOf("en") }
@@ -245,7 +252,7 @@ class Prefs private constructor(context: Context, private val base: Prefs? = nul
         /** Everything that makes up the look: reset, the dark look and theme packs work with these. */
         val LOOK = listOf("preset", "color_source", "accent", "accent_sat", "bar_buttons", "bar_fill", "bar_fill_centre", "tint", "accent_only", "monet_style", "monet_tint", "monet_level", "monet_accent", "pitch_black", "glow", "photo", "photo_dim", "photo_blur", "plain", "plain_light", "plain_dark", "key_dark", "key_black", "space_round", "key_light", "round_accent", "badge_style", "icon_size", "shape", "roundness", "glass_on", "glass_when", "depth_when", "black_keys", "glass", "frost",
                 "shine", "border", "border_color", "border_alpha", "border_style", "border_on", "shadow", "depth", "gap", "height", "key_color", "text_color", "special", "font", "font_size", "font_bold", "bottom_space",
-                "logo", "logo_text", "logo_color", "badge", "space_fill", "space_color", "icons", "bar_style", "space_fit", "space_logo", "logo_size")
+                "logo", "logo_text", "logo_color", "badge", "space_fill", "space_color", "icons", "bar_style", "glow_size", "accent_glow", "space_fit", "space_logo", "logo_size")
         private val LOOK_SET = LOOK.toHashSet()
 
         @Volatile private var it: Prefs? = null

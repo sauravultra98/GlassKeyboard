@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.14.0
+
+- **The glows go on under the space bar**: the keyboard's background now reaches the bottom of the screen, under the navigation bar
+- **Glow size** (how far and how softly the background colours spread) and **Coloured key glow** (a soft light of the theme colour around shift, enter and the other coloured keys). Crimson glass uses it
+- **App look**: the settings app can follow the keyboard, use Monet, or use your own accent colours for light and dark, and can be pitch black (Settings → App look)
+
 ## v1.13.1
 
 - **Crimson glass closer to its picture**: thin soft keys with almost no raised edge and a fine bright outline, clearer light glass with regular letters, lighter see-through dark keys with bold letters, soft grey circles in the top bar. Tap the pack again to get the new look

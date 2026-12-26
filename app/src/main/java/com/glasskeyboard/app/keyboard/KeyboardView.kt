@@ -90,6 +90,9 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
 
     /** Where panels go: under the bar, above the bottom row. */
     var panelTop = 0; private set
+    /** Room under the keys for the navigation bar: the background goes on under it, so the glows reach the bottom. */
+    var navInset = 0
+        set(v) { if (field != v) { field = v; pictures.clear(); requestLayout(); invalidate() } }
     var panelBottom = 0; private set
     var keyMap = KeyMap(emptyMap()); private set
     var onKeyMap: (KeyMap) -> Unit = {}
@@ -145,7 +148,7 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
         val rows = rowHeights()
         val gap = 7.5f * p.gap / 50f
         val h = TOP + BAR + UNDER + rows.sum() + gap * (rows.count { it > 0 } - 1) + 4f + p.bottomSpace
-        setMeasuredDimension(w, (h * u).toInt())
+        setMeasuredDimension(w, (h * u).toInt() + navInset)
     }
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { u = scale(w); layoutKeys(); layoutBar() }
@@ -427,6 +430,7 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
         look.drawBackground(c, width, height)
         // Flat like Gboard: the buttons sit on the background; or a glass bar behind them
         if (p.barStyle == 1) look.glass(c, look.pill(barRect), barRect)
+        for (k in keys) if (k.accent) look.accentGlow(c, k.r)
         for (k in keys) drawKey(c, k)
         if (!handRect.isEmpty) { look.glass(c, look.pill(handRect), handRect); drawIcon(c, "close", handRect.centerX(), handRect.centerY(), 20 * u, look.text) }
         if (pictures.size >= 3) pictures.remove(pictures.keys.first())

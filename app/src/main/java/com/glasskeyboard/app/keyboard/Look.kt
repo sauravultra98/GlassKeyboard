@@ -179,7 +179,7 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
             c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
             for (g in glows) {
                 val col = ColorUtils.setAlphaComponent(g.color, (Color.alpha(g.color) * p.glow / 100f).toInt().coerceIn(0, 255))
-                paint.shader = RadialGradient(g.x * width, g.y * width, g.r * width, col, ColorUtils.setAlphaComponent(col, 0), Shader.TileMode.CLAMP)
+                paint.shader = RadialGradient(g.x * width, g.y * width, g.r * width * p.glowSize / 100f, col, ColorUtils.setAlphaComponent(col, 0), Shader.TileMode.CLAMP)
                 c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
             }
         }
@@ -191,6 +191,17 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
         frosted = f
         frostShader = if (p.frost == 0) BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).also { it.setLocalMatrix(Matrix().apply { setScale(s, s) }) }
         else BitmapShader(f, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).also { it.setLocalMatrix(Matrix().apply { setScale(width / f.width.toFloat(), height / f.height.toFloat()) }) }
+    }
+
+    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    /** A soft light of the theme colour around a coloured key, on the background behind it. */
+    fun accentGlow(c: Canvas, r: RectF) {
+        if (p.accentGlow <= 0 || black) return
+        val rad = maxOf(r.width(), r.height()) * (.75f + .6f * p.glowSize / 100f)
+        val col = ColorUtils.setAlphaComponent(accent, (170 * p.accentGlow / 100f).toInt().coerceIn(0, 255))
+        glowPaint.shader = RadialGradient(r.centerX(), r.centerY(), rad, intArrayOf(col, ColorUtils.setAlphaComponent(col, Color.alpha(col) / 3), ColorUtils.setAlphaComponent(col, 0)), floatArrayOf(0f, .5f, 1f), Shader.TileMode.CLAMP)
+        c.drawCircle(r.centerX(), r.centerY(), rad, glowPaint)
     }
 
     fun drawBackground(c: Canvas, width: Int, height: Int) {
