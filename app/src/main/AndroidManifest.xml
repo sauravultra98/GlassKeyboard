@@ -63,5 +63,6 @@
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
         <receiver android:name=".core.UpdateReceiver" android:exported="false" />
+        <receiver android:name=".core.UpdateActionReceiver" android:exported="false" />
     </application>
 </manifest>

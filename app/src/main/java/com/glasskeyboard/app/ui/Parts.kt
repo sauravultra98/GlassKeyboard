@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.os.Build
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -26,7 +28,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.AlertDialog
@@ -71,11 +77,29 @@ fun GlassTheme(dark: Boolean, wallpaper: Boolean, seed: Int, black: Boolean, con
         wallpaper && Build.VERSION.SDK_INT >= 31 -> if (dark) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)
         else -> remember(seed, dark) { com.materialkolor.dynamicColorScheme(seedColor = Color(seed), isDark = dark, isAmoled = false) }
     }
+    // The chosen colour itself leads, not a softened tone of it: switches, sliders and buttons show it as picked
+    if (!(wallpaper && Build.VERSION.SDK_INT >= 31)) {
+        val lead = readableOn(seed, if (dark) s.surface.toArgb() else s.surface.toArgb(), dark)
+        val on = if (androidx.core.graphics.ColorUtils.calculateContrast(android.graphics.Color.WHITE, lead) >= 3.0) Color.White else Color(0xFF16181A)
+        s = s.copy(primary = Color(lead), onPrimary = on, surfaceTint = Color(lead))
+    }
     if (dark && black) s = s.copy(
         background = Color.Black, surface = Color.Black, surfaceContainerLowest = Color.Black, surfaceContainerLow = Color(0xFF0B0B0B),
         surfaceContainer = Color(0xFF111111), surfaceContainerHigh = Color(0xFF181818), surfaceContainerHighest = Color(0xFF202020),
     )
     MaterialTheme(colorScheme = s, content = content)
+}
+
+/** The colour, lightened or darkened until it stands out on [back]. */
+private fun readableOn(c: Int, back: Int, dark: Boolean): Int {
+    val h = FloatArray(3)
+    androidx.core.graphics.ColorUtils.colorToHSL(c, h)
+    repeat(20) {
+        val now = androidx.core.graphics.ColorUtils.HSLToColor(h)
+        if (androidx.core.graphics.ColorUtils.calculateContrast(now, back or 0xFF000000.toInt()) >= 3.0) return now
+        h[2] = (h[2] + if (dark) .03f else -.03f).coerceIn(0f, 1f)
+    }
+    return androidx.core.graphics.ColorUtils.HSLToColor(h)
 }
 
 /** Rows that belong together, with the app's rounded ends. */
@@ -85,19 +109,23 @@ class GroupScope { val rows = ArrayList<@Composable () -> Unit>(); fun row(f: @C
 fun Group(title: String?, build: GroupScope.() -> Unit) {
     val rows = GroupScope().apply(build).rows
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = if (title == null) 10.dp else 18.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        if (title != null) Text(title, Modifier.padding(start = 6.dp, bottom = 6.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+        if (title != null) Text(title, Modifier.padding(start = 8.dp, bottom = 8.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall)
+        // Modern: big round ends, small corners between the rows, a little air between them
         rows.forEachIndexed { i, r ->
-            val a = if (i == 0) 22.dp else 6.dp
-            val b = if (i == rows.size - 1) 22.dp else 6.dp
-            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(a, a, b, b)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) { r() }
+            val a = if (i == 0) 28.dp else 8.dp
+            val b = if (i == rows.size - 1) 28.dp else 8.dp
+            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(a, a, b, b)).background(MaterialTheme.colorScheme.surfaceContainer)) { r() }
         }
     }
 }
 
 @Composable
 fun IconCircle(icon: ImageVector) {
-    Box(Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer), Alignment.Center) {
-        Icon(icon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
+    // Each icon keeps one of three colours, so a page has a little colour, like Android 16's settings
+    val cs = MaterialTheme.colorScheme
+    val (back, front) = when ((icon.name.hashCode() and 0x7fffffff) % 3) { 0 -> cs.primaryContainer to cs.onPrimaryContainer; 1 -> cs.tertiaryContainer to cs.onTertiaryContainer; else -> cs.secondaryContainer to cs.onSecondaryContainer }
+    Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(back), Alignment.Center) {
+        Icon(icon, null, Modifier.size(22.dp), tint = front)
     }
 }
 
@@ -126,23 +154,86 @@ fun LinkRow(icon: ImageVector?, title: String, hint: String? = null, value: Stri
 fun SwitchRow(icon: ImageVector?, title: String, hint: String? = null, on: Boolean, reset: (() -> Unit)? = null, change: (Boolean) -> Unit) = BaseRow(icon, title, hint, { change(!on) }) {
     ResetButton(reset)
     Spacer(Modifier.width(10.dp))
-    Switch(on, change)
+    ModernSwitch(on, change)
+}
+
+/** A switch with a tick in its thumb when on, and a cross when off. */
+@Composable
+fun ModernSwitch(on: Boolean, change: (Boolean) -> Unit) {
+    Switch(on, change, thumbContent = {
+        Icon(if (on) Icons.Rounded.Check else Icons.Rounded.Close, null, Modifier.size(androidx.compose.material3.SwitchDefaults.IconSize))
+    })
+}
+
+/** A progress bar that waves while it fills, like Android 16. [progress] null: still waiting to start. */
+@Composable
+fun WavyProgress(progress: Float?, modifier: Modifier = Modifier) {
+    val color = MaterialTheme.colorScheme.primary
+    val track = MaterialTheme.colorScheme.secondaryContainer
+    val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "wave")
+    val phase by t.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1100, easing = androidx.compose.animation.core.LinearEasing)), label = "phase")
+    val shown by androidx.compose.animation.core.animateFloatAsState(progress ?: .15f, label = "progress")
+    androidx.compose.foundation.Canvas(modifier.fillMaxWidth().height(14.dp)) {
+        val w = size.width; val h = size.height; val mid = h / 2
+        val stroke = 4.dp.toPx()
+        val end = w * shown.coerceIn(0f, 1f)
+        val start = if (progress == null) w * phase * .85f else 0f
+        val path = androidx.compose.ui.graphics.Path()
+        val wave = 22.dp.toPx(); val amp = 3.dp.toPx()
+        var x = start
+        path.moveTo(x, mid)
+        while (x < start + end) {
+            x += 2f
+            path.lineTo(minOf(x, w), mid + amp * kotlin.math.sin(((x / wave) - phase) * 2 * Math.PI).toFloat())
+        }
+        val gap = 6.dp.toPx()
+        if (start + end + gap < w) drawLine(track, androidx.compose.ui.geometry.Offset(start + end + gap, mid), androidx.compose.ui.geometry.Offset(w, mid), stroke, androidx.compose.ui.graphics.StrokeCap.Round)
+        drawPath(path, color, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+    }
+}
+
+/** A round search box. */
+@Composable
+fun SearchField(text: String, hint: String, modifier: Modifier = Modifier, change: (String) -> Unit) {
+    androidx.compose.material3.TextField(
+        text, change, modifier.fillMaxWidth().heightIn(min = 56.dp),
+        placeholder = { Text(hint) },
+        leadingIcon = { Icon(Icons.Rounded.Search, null) },
+        trailingIcon = { if (text.isNotEmpty()) IconButton({ change("") }) { Icon(Icons.Rounded.Close, "Clear") } },
+        singleLine = true,
+        shape = RoundedCornerShape(28.dp),
+        colors = androidx.compose.material3.TextFieldDefaults.colors(
+            focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        ),
+    )
 }
 
 /** A slider with its value; saves while moving, so the preview follows. */
 @Composable
 fun SliderRow(title: String, value: Int, range: IntRange = 0..100, hint: String? = null, unit: String = "%", format: ((Int) -> String)? = null, reset: (() -> Unit)? = null, change: (Int) -> Unit) {
     var v by remember(value) { mutableFloatStateOf(value.toFloat()) }
-    Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 11.dp, bottom = 2.dp)) {
+    fun step(d: Int) { val n = (v.toInt() + d).coerceIn(range.first, range.last); v = n.toFloat(); change(n) }
+    Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 10.dp, top = 12.dp, bottom = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.bodyLarge)
                 if (hint != null) Text(hint, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
             ResetButton(reset)
-            Text(format?.invoke(v.toInt()) ?: "${v.toInt()}$unit", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
+            // The value in a small pill
+            Text(
+                format?.invoke(v.toInt()) ?: "${v.toInt()}$unit",
+                Modifier.padding(start = 6.dp, end = 8.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 10.dp, vertical = 4.dp),
+                color = MaterialTheme.colorScheme.onSecondaryContainer, style = MaterialTheme.typography.labelLarge,
+            )
         }
-        Slider(v, { v = it; change(it.toInt()) }, valueRange = range.first.toFloat()..range.last.toFloat())
+        // − and + move one step at a time, for exact values
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Slider(v, { v = it; change(it.toInt()) }, Modifier.weight(1f), valueRange = range.first.toFloat()..range.last.toFloat())
+            androidx.compose.material3.FilledTonalIconButton({ step(-1) }, Modifier.padding(start = 6.dp).size(34.dp)) { Icon(Icons.Rounded.Remove, "Less", Modifier.size(18.dp)) }
+            androidx.compose.material3.FilledTonalIconButton({ step(1) }, Modifier.padding(start = 4.dp).size(34.dp)) { Icon(Icons.Rounded.Add, "More", Modifier.size(18.dp)) }
+        }
     }
 }
 

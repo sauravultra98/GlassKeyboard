@@ -89,6 +89,9 @@ class Dictionary private constructor(
         return r
     }
 
+    /** Some word starts with [prefix]. */
+    fun hasPrefix(prefix: String): Boolean = fold(prefix).let { it.isEmpty() || find(it) != 0 }
+
     fun fix(word: String): String? = fixes[word.lowercase()]
     fun nextWords(prev: String): List<String> = next[prev.lowercase()] ?: next[prev] ?: emptyList()
 

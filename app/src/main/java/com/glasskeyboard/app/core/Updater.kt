@@ -85,6 +85,23 @@ class Updater(private val context: Context) {
 
     init {
         active = this
+        // The download shows in a notification too, with its progress; then a ready-to-install one
+        scope.launch {
+            var last = -1
+            var readyFor: String? = null
+            _state.collect { s ->
+                when (s) {
+                    is UpdateState.Downloading -> {
+                        val pct = if (s.total > 0) (s.done * 100 / s.total).toInt() else 0
+                        if (pct != last) { last = pct; UpdateJob.progress(context, s.release.version, s.done, s.total) }
+                    }
+                    is UpdateState.Downloaded -> { last = -1; if (s.note == null && readyFor != s.release.version) { readyFor = s.release.version; UpdateJob.ready(context, s.release.version) } }
+                    is UpdateState.Installing, is UpdateState.UpToDate -> { last = -1; UpdateJob.clear(context) }
+                    is UpdateState.Available, is UpdateState.Error -> if (last >= 0) { last = -1; UpdateJob.clear(context) }
+                    else -> Unit
+                }
+            }
+        }
         scope.launch(Dispatchers.IO) {
             dir.listFiles()?.forEach { f ->
                 val v = f.name.removePrefix("GlassKeyboard-").substringBefore(".apk")
@@ -139,6 +156,30 @@ class Updater(private val context: Context) {
             } catch (e: Exception) {
                 _state.value = UpdateState.Error(tr("Download failed: {0}", e.message ?: tr("network error")), r)
             }
+        }
+    }
+
+    /** Install as soon as the new version is there (the notification's Install button). */
+    fun installWhenReady() {
+        when (val s = _state.value) {
+            is UpdateState.Downloaded -> install(s.release)
+            is UpdateState.Available -> download(s.release)
+            else -> scope.launch {
+                val r = runCatching { withContext(Dispatchers.IO) { latest() } }.getOrNull() ?: return@launch
+                if (!isNewer(r.version, BuildConfig.VERSION_NAME)) return@launch
+                if (complete(r) != null) install(r) else download(r)
+            }
+        }
+    }
+
+    /** From the notification: finds the newest version and downloads it. */
+    fun downloadLatest() {
+        val s = _state.value
+        if (s is UpdateState.Available) { download(s.release); return }
+        if (s is UpdateState.Downloading || s is UpdateState.Installing) return
+        scope.launch {
+            val r = runCatching { withContext(Dispatchers.IO) { latest() } }.getOrNull() ?: return@launch
+            if (isNewer(r.version, BuildConfig.VERSION_NAME)) download(r)
         }
     }
 

@@ -36,6 +36,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -99,6 +101,8 @@ import com.glasskeyboard.app.keyboard.Icons as PackIcons
 
 class MainActivity : ComponentActivity() {
     private val page = mutableStateOf("")
+    /** The notification's Install button was tapped. */
+    private val wantInstall = mutableStateOf(false)
     /** Goes up whenever the app comes back to the front: the setup steps look again. */
     private val resumed = mutableIntStateOf(0)
     private val updater get() = (application as App).updater
@@ -125,6 +129,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun open(i: Intent?) {
+        if (i?.getBooleanExtra(UpdateJob.EXTRA_INSTALL, false) == true) updater.installWhenReady()
         if (i?.hasExtra(UpdateJob.EXTRA_UPDATE) == true) page.value = "updates" else i?.getStringExtra("page")?.let { page.value = it }
         UpdateJob.clear(this)
     }
@@ -152,10 +157,23 @@ private fun Pages(p: Prefs, version: Int, page: String, go: (String) -> Unit, re
     val edit = if (p.split && editDark) p.night else p
     BackHandler(now != "") { go("") }
     Column(Modifier.fillMaxSize().statusBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(Modifier.fillMaxWidth().height(58.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (now != "") IconButton({ go("") }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") } else Spacer(Modifier.size(14.dp))
-            Text(TITLES[now] ?: "", style = MaterialTheme.typography.titleLarge)
+        if (now == "") {
+            // Home: a big title, like Android 16's own apps
+            Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 16.dp, top = 22.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Glass Keyboard", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.SemiBold)
+                    Text("Version ${BuildConfig.VERSION_NAME}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                }
+                Box(Modifier.size(52.dp).clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.primaryContainer), Alignment.Center) {
+                    Icon(Icons.Rounded.Keyboard, null, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                }
+            }
+        } else Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.FilledTonalIconButton({ go("") }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+            Spacer(Modifier.width(10.dp))
+            Text(TITLES[now] ?: "", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
         }
+        UpdatePopup(updater, now != "updates")
         if (now in WITH_PREVIEW) Preview(edit, if (p.split) editDark else null, version)
         if (now in WITH_PREVIEW && p.split) ChoiceRow(null, listOf(false to "Light look", true to "Dark look"), editDark) { editDark = it }
         AnimatedContent(now, Modifier.weight(1f), transitionSpec = { (fadeIn(tween(240)) + slideInVertically(tween(240)) { it / 60 }) togetherWith fadeOut(tween(120)) }, label = "page") { at ->
@@ -202,6 +220,31 @@ private object NoActions : Actions {
     override fun feedback(kind: Int) = Unit
 }
 
+/** A theme pack shown on the real keyboard, light and dark, before it is used. */
+@Composable
+private fun PackPreview(name: String, pack: org.json.JSONObject, close: () -> Unit, apply: () -> Unit) {
+    val c = LocalContext.current
+    val look = remember(pack) { Prefs.scratch(c).also { it.applyPack(pack) } }
+    var dark by remember { mutableStateOf(Look.isDark(c, Prefs.get(c))) }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = close,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+        modifier = Modifier.padding(horizontal = 16.dp).widthIn(max = 520.dp),
+        title = { Text(name) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                ChoiceRow(null, listOf(false to "Light", true to "Dark"), dark) { dark = it }
+                val shape = RoundedCornerShape(22.dp)
+                Box(Modifier.fillMaxWidth().clip(shape).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)) {
+                    AndroidView({ KeyboardView(it, NoActions) }, Modifier.fillMaxWidth()) { v -> v.setLook(Look(v.context, look.forDark(dark), dark)); v.setKeys(lang = Languages[look.language]) }
+                }
+            }
+        },
+        confirmButton = { Button(apply) { Icon(Icons.Rounded.Check, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Apply") } },
+        dismissButton = { TextButton(close) { Text("Cancel") } },
+    )
+}
+
 /** The real keyboard, a little smaller, following every change. */
 @Composable
 private fun Preview(p: Prefs, dark: Boolean?, version: Int) {
@@ -234,6 +277,9 @@ private fun Home(p: Prefs, go: (String) -> Unit, resumed: Int, updater: Updater)
         var t by remember { mutableStateOf("") }
         OutlinedTextField(t, { t = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), placeholder = { Text("Try it here") }, shape = RoundedCornerShape(24.dp), maxLines = 4)
     }
+    var q by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    SearchField(q, "Search settings", Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) { q = it }
+    if (q.isNotBlank()) { SearchResults(q, go); return }
     val s by updater.state.collectAsState()
     if (s is UpdateState.Available || s is UpdateState.Downloaded) Group(null) {
         row { LinkRow(Icons.Rounded.SystemUpdate, "Version ${s.let { (it as? UpdateState.Available)?.release ?: (it as UpdateState.Downloaded).release }.version} is out", "Tap to see what is new") { go("updates") } }
@@ -368,6 +414,7 @@ private fun KeysPage(p: Prefs) {
         if (p.shape in listOf("rounded", "squircle", "leaf", "cut")) row { SliderRow("Roundness", p.roundness, reset = p.resetFor("roundness")) { p.roundness = it } }
         row { SwitchRow(null, "Round coloured keys", "Shift, delete, enter and the others fully round", p.roundAccent, reset = p.resetFor("roundAccent")) { p.roundAccent = it } }
         row { SliderRow("Space between keys", p.gap, reset = p.resetFor("gap")) { p.gap = it } }
+        row { SliderRow("Key width", p.keyWidth, 50..100, "Thinner keys; each still answers in its whole place", reset = p.resetFor("keyWidth")) { p.keyWidth = it } }
         row { ChoiceRow("Keyboard height", HEIGHTS, HEIGHTS.minByOrNull { kotlin.math.abs(it.first - p.height) }!!.first, reset = p.resetFor("height")) { p.height = it } }
         row { SliderRow("Fine height", p.height, 75..140, reset = p.resetFor("height")) { p.height = it } }
         row { SliderRow("Space under the keyboard", p.bottomSpace, 0..60, unit = " dp", reset = p.resetFor("bottomSpace")) { p.bottomSpace = it } }
@@ -378,6 +425,7 @@ private fun KeysPage(p: Prefs) {
             row { ChoiceRow("Glass in", WHEN, p.glassWhen, reset = p.resetFor("glassWhen")) { p.glassWhen = it } }
             row { SliderRow("Glass level", p.glass, hint = "How much of the background shows through", reset = p.resetFor("glass")) { p.glass = it } }
             row { SliderRow("Frost level", p.frost, hint = "How blurred and milky the glass is", reset = p.resetFor("frost")) { p.frost = it } }
+            row { SliderRow("Translucency", p.keyClear, hint = "How see-through the keys are: 100 lets the background through clear", reset = p.resetFor("keyClear")) { p.keyClear = it } }
             row { SliderRow("Liquid glass on keys", p.liquid, hint = "Clear lenses: what is behind bends at the edges, light on two corners", reset = p.resetFor("liquid")) { p.liquid = it } }
         }
         row { SliderRow("Liquid glass on background", p.liquidBg, hint = "The keyboard as one sheet of glass: a bright top edge and a soft streak of light", reset = p.resetFor("liquidBg")) { p.liquidBg = it } }
@@ -389,10 +437,11 @@ private fun KeysPage(p: Prefs) {
     Group("Border") {
         row {
             SliderRow("Thickness", p.border, -100..200, "Steps of 0.04 dp: very thin outlines below 1 dp. Below 0 the light along the edges fades too, down to no edge at all.",
-                format = { if (it < 0) "no edge ${-it}%" else "%.2f dp".format(it * .04f) }, reset = p.resetFor("border")) { p.border = it }
+                format = { if (it < 0) "no edge ${-it}%" else "%.2f dp".format(it * .04f) }, reset = p.resetFor("border")) { p.border = it; p.borderExact = -1 }
         }
-        row { SliderRow("Fine thickness", p.border.coerceIn(0, 25), 0..25, "For hairline outlines between 0 and 1 dp", format = { "%.2f dp".format(it * .04f) }, reset = p.resetFor("border")) { p.border = it } }
-        if (p.border > 0) {
+        // Hundredths of a dp: the − and + buttons move 0.01 dp
+        row { SliderRow("Exact thickness", maxOf(p.borderExact, 0), 0..300, "0.01 dp steps with − and +, for hairline outlines like 0.35 dp", format = { if (p.borderExact < 0) "off" else "%.2f dp".format(it / 100f) }, reset = p.resetFor("borderExact")) { p.borderExact = it; if (p.border <= 0) p.border = 1 } }
+        if (p.border > 0 || p.borderExact > 0) {
             row { ChoiceRow("Style", listOf(0 to "Glass edge", 1 to "Solid line", 2 to "Glow"), p.borderStyle, reset = p.resetFor("borderStyle")) { p.borderStyle = it } }
             row { ChoiceRow("On", listOf(0 to "Every key", 1 to "Letter keys", 2 to "Coloured keys"), p.borderOn, reset = p.resetFor("borderOn")) { p.borderOn = it } }
             row { SliderRow("Strength", p.borderAlpha, reset = p.resetFor("borderAlpha")) { p.borderAlpha = it } }
@@ -401,6 +450,10 @@ private fun KeysPage(p: Prefs) {
     }
     Group("Colours") {
         row { ChoiceRow("Shift, delete, enter", listOf(0 to "Filled", 1 to "Tinted glass", 2 to "Like the others"), p.special, reset = p.resetFor("special")) { p.special = it } }
+        if (p.special != 2) {
+            row { ColourRow("Coloured keys", p.accentKeyColor, true, "Shift, delete, enter, ?123 and the others. Automatic uses the theme colour", reset = p.resetFor("accentKeyColor")) { p.accentKeyColor = it } }
+            row { ColourRow("Letters on coloured keys", p.accentKeyText, true, reset = p.resetFor("accentKeyText")) { p.accentKeyText = it } }
+        }
         row { ColourRow("Key colour", p.keyColor, true, reset = p.resetFor("keyColor")) { p.keyColor = it } }
         if (p.keyColor == 0) {
             row { SliderRow("Key darkness in dark mode", p.keyDark, hint = "100 is black. Works with pitch black too", reset = p.resetFor("keyDark")) { p.keyDark = it } }
@@ -443,6 +496,7 @@ private fun SpacePage(p: Prefs) {
     }
     Group("Background") {
         row { ChoiceRow(null, listOf(0 to "Like the keys", 1 to "Theme colour", 2 to "My own colour", 3 to "My picture"), p.spaceFill, reset = p.resetFor("spaceFill")) { if (it == 3 && !p.spaceFile.exists()) back() else p.spaceFill = it } }
+        if (p.spaceFill == 0) row { ChoiceRow("Glass", listOf(0 to "Glass, like the keys", 1 to "Normal, solid"), p.spaceGlass, "Solid shows nothing through the space bar", reset = p.resetFor("spaceGlass")) { p.spaceGlass = it } }
         if (p.spaceFill == 2) row { ColourRow("Space bar colour", p.spaceColor, false, reset = p.resetFor("spaceColor")) { p.spaceColor = it } }
         if (p.spaceFill == 3) {
             row { LinkRow(Icons.Rounded.Image, "Choose another picture") { back() } }
@@ -497,6 +551,9 @@ private fun TypingPage(p: Prefs) {
             row { SwitchRow(Icons.Rounded.EmojiEmotions, "Emoji suggestions", "Like 🍕 for pizza; tapping it adds it after the word", p.emojiSuggest, reset = p.resetFor("emojiSuggest")) { p.emojiSuggest = it } }
         }
     }
+    Group("Accuracy") {
+        row { SwitchRow(Icons.Rounded.TouchApp, "Smart key targeting", "A tap between two keys goes to the one that makes a word, like Gboard", p.smartTouch, reset = p.resetFor("smartTouch")) { p.smartTouch = it } }
+    }
     Group("Saved passwords") {
         row { SwitchRow(Icons.Rounded.Key, "Passwords in the bar", "Sign-ins saved in your password app (Google, Bitwarden, 1Password...) show above the keys, like in Gboard. Android 11 and newer.", p.autofill, reset = p.resetFor("autofill")) { p.autofill = it } }
     }
@@ -541,6 +598,7 @@ private fun LayoutPage(p: Prefs) {
     }
     Group("Top bar") {
         row { ChoiceRow("Look", listOf(0 to "Flat, like Gboard", 1 to "Glass bar"), p.barStyle, reset = p.resetFor("barStyle")) { p.barStyle = it } }
+        row { SliderRow("Icon size", p.barIconSize, 60..160, "The top bar's icons; their backgrounds grow with them", reset = p.resetFor("barIconSize")) { p.barIconSize = it } }
         row { ChoiceRow("Icon backgrounds", listOf(0 to "None", 1 to "Corners", 3 to "Centre", 2 to "All"), p.barButtons, "Corners: the grid and microphone; centre: the buttons between them", reset = p.resetFor("barButtons")) { p.barButtons = it } }
         val styles = listOf(0 to "Glass", 1 to "Colour", 4 to "Tinted", 2 to "Outline", 3 to "Soft")
         if (p.barButtons == 1 || p.barButtons == 2) row { ChoiceRow("Corner buttons", styles, p.barFill, "The grid and the microphone", reset = p.resetFor("barFill")) { p.barFill = it } }
@@ -609,6 +667,55 @@ private fun StickersPage(add: String?, added: () -> Unit) {
     }
 }
 
+/** Every setting whose name, explanation or page has all the words typed. */
+@Composable
+private fun SearchResults(q: String, go: (String) -> Unit) {
+    val words = q.lowercase().split(' ').filter { it.isNotBlank() }
+    val found = SEARCH.filter { f -> val all = "${f.title} ${f.hint} ${TITLES[f.page]}".lowercase(); words.all { it in all } }.distinctBy { it.title + it.page }.take(40)
+    if (found.isEmpty()) { Text("Nothing found for \"$q\"", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant); return }
+    Group("${found.size} found") {
+        for (f in found) row { LinkRow(null, f.title, TITLES[f.page], null) { go(f.page) } }
+    }
+}
+
+/** When a new version is out: a pop-up with its news, then the download's progress, then Install. Once per version per opening. */
+@Composable
+private fun UpdatePopup(u: Updater, allowed: Boolean) {
+    val s by u.state.collectAsState()
+    var closed by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    val r = when (val x = s) { is UpdateState.Available -> x.release; is UpdateState.Downloading -> x.release; is UpdateState.Downloaded -> x.release; else -> null } ?: return
+    if (!allowed || closed == r.version) return
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = { closed = r.version },
+        icon = { Icon(Icons.Rounded.SystemUpdate, null) },
+        title = { Text("Version ${r.version} is out") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(r.notes.trim().replace("**", "").lines().take(8).joinToString("\n"), Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()), style = MaterialTheme.typography.bodyMedium)
+                when (val x = s) {
+                    is UpdateState.Downloading -> {
+                        WavyProgress(if (x.total > 0) x.progress else null)
+                        Text(if (x.total > 0) "${(x.progress * 100).toInt()}% of ${"%.1f".format(x.total / 1_048_576f)} MB" else "Starting...", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    }
+                    is UpdateState.Downloaded -> Text(x.note ?: "Downloaded. Tap Install to update.", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
+                    else -> Unit
+                }
+            }
+        },
+        confirmButton = {
+            when (val x = s) {
+                is UpdateState.Available -> Button({ u.download(x.release) }) { Icon(Icons.Rounded.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Download") }
+                is UpdateState.Downloaded -> Button({ u.install(x.release) }) { Icon(Icons.Rounded.InstallMobile, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Install") }
+                else -> Unit
+            }
+        },
+        dismissButton = {
+            if (s is UpdateState.Downloading) androidx.compose.material3.OutlinedButton({ u.cancel() }) { Text("Cancel") }
+            else TextButton({ closed = r.version }) { Text("Later") }
+        },
+    )
+}
+
 @Composable
 private fun UpdatesPage(p: Prefs, u: Updater) {
     val c = LocalContext.current
@@ -632,14 +739,15 @@ private fun UpdatesPage(p: Prefs, u: Updater) {
                     },
                     style = MaterialTheme.typography.bodyLarge,
                 )
-                (s as? UpdateState.Downloading)?.let { LinearProgressIndicator({ it.progress }, Modifier.fillMaxWidth()) }
+                (s as? UpdateState.Downloading)?.let { WavyProgress(if (it.total > 0) it.progress else null) }
                 if (r != null && r.notes.isNotBlank()) Text(r.notes.trim().replace("**", ""), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 when (val x = s) {
-                    is UpdateState.Available -> Button({ u.download(x.release) }) { Text("Download") }
-                    is UpdateState.Downloading -> TextButton({ u.cancel() }) { Text("Cancel") }
-                    is UpdateState.Downloaded -> Button({ u.install(x.release) }) { Text("Install") }
-                    UpdateState.Checking, is UpdateState.Installing -> Unit
-                    else -> Button({ u.check() }) { Text("Check now") }
+                    is UpdateState.Available -> Button({ u.download(x.release) }, Modifier.fillMaxWidth().height(52.dp)) { Icon(Icons.Rounded.Download, null); Spacer(Modifier.width(8.dp)); Text("Download") }
+                    is UpdateState.Downloading -> androidx.compose.material3.OutlinedButton({ u.cancel() }, Modifier.fillMaxWidth().height(52.dp)) { Text("Cancel") }
+                    is UpdateState.Downloaded -> Button({ u.install(x.release) }, Modifier.fillMaxWidth().height(52.dp)) { Icon(Icons.Rounded.InstallMobile, null); Spacer(Modifier.width(8.dp)); Text("Install") }
+                    UpdateState.Checking -> WavyProgress(null)
+                    is UpdateState.Installing -> Unit
+                    else -> androidx.compose.material3.FilledTonalButton({ u.check() }, Modifier.fillMaxWidth().height(52.dp)) { Icon(Icons.Rounded.Refresh, null); Spacer(Modifier.width(8.dp)); Text("Check now") }
                 }
             }
         }
@@ -764,7 +872,9 @@ private fun PackList(p: Prefs) {
         p.applyPack(pack); changed++
         Toast.makeText(c, "${saved.name} is in use", Toast.LENGTH_SHORT).show()
     }
+    var showing by remember { mutableStateOf<Pair<String, org.json.JSONObject>?>(null) }
     Column {
+        showing?.let { (name, pack) -> PackPreview(name, pack, { showing = null }) { p.applyPack(pack); showing = null; Toast.makeText(c, "$name is in use: its light look in light mode, its dark look in dark mode", Toast.LENGTH_SHORT).show() } }
         naming?.let { pk ->
             var text by remember(pk) { mutableStateOf(pk.name) }
             androidx.compose.material3.AlertDialog(
@@ -781,25 +891,25 @@ private fun PackList(p: Prefs) {
         }
         LinkRow(Icons.Rounded.FileOpen, "Import a theme pack", "A .json file exported from Glass Keyboard") { open.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }
         for ((name, pack) in Packs.builtIn()) Row(
-            Modifier.fillMaxWidth().clickable { p.applyPack(pack); Toast.makeText(c, "$name is in use, light and dark", Toast.LENGTH_SHORT).show() }
+            Modifier.fillMaxWidth().clickable { showing = name to pack }
                 .padding(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(Icons.Rounded.AutoAwesome, null, Modifier.padding(end = 14.dp), tint = MaterialTheme.colorScheme.primary)
             Column(Modifier.weight(1f)) {
                 Text(name, style = MaterialTheme.typography.bodyLarge)
-                Text("Comes with the app. Tap to use for light and dark", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                Text("Comes with the app. Tap to see it, then Apply", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
         }
         for (pk in packs) Row(
-            Modifier.fillMaxWidth().clickable { Packs.read(pk)?.let { p.applyPack(it); Toast.makeText(c, "${pk.name} is in use: its light look in light mode, its dark look in dark mode", Toast.LENGTH_SHORT).show() } }
+            Modifier.fillMaxWidth().clickable { Packs.read(pk)?.let { showing = pk.name to it } }
                 .padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(Icons.Rounded.Palette, null, Modifier.padding(end = 14.dp), tint = MaterialTheme.colorScheme.primary)
             Column(Modifier.weight(1f)) {
                 Text(pk.name, style = MaterialTheme.typography.bodyLarge)
-                Text("Tap to use for light and dark", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                Text("Tap to see it, then Apply", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
             IconButton({ naming = pk }) { Icon(Icons.Rounded.Edit, "Rename ${pk.name}") }
             IconButton({ sending = pk; create.launch(pk.name + ".json") }) { Icon(Icons.Rounded.Share, "Export ${pk.name}") }

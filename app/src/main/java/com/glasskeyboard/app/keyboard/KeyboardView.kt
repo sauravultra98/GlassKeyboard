@@ -48,6 +48,8 @@ interface Actions {
     fun act(name: String)
     /** 0 a key, 1 a long press or step. */
     fun feedback(kind: Int)
+    /** The word being typed can go on with this letter. */
+    fun fits(letter: String): Boolean = true
 }
 
 class Key(
@@ -129,6 +131,8 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
     /** What was just copied, shown in the bar to paste with one tap (a code from a message on its own); null for none. */
     var chip: String? = null
         set(v) { if (field != v) { field = v; layoutBar(); invalidate() } }
+    var chipIcon = "clip"
+        set(v) { if (field != v) { field = v; invalidate() } }
     /** Saved passwords cover the middle of the bar: only the grid and the microphone stay. */
     var covered = false
         set(v) { if (field != v) { field = v; layoutBar(); invalidate() } }
@@ -188,6 +192,8 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
             var x = left + (units - list.map { it.second }.sum()) * unit / 2
             for ((k, w) in list) {
                 k.r.set(x, y, x + unit * w - gx, y + height * u)
+                // Narrower keys: each keeps its place (and its touch area), drawn thinner
+                if (p.keyWidth < 100) k.r.inset(k.r.width() * (100 - p.keyWidth.coerceIn(50, 100)) / 200f, 0f)
                 k.path = if (p.roundAccent && k.accent) look.pill(k.r)
                     else if (k.act == "space" && p.spaceRound >= 0) look.pill(k.r, k.r.height() / 2 * p.spaceRound / 100f)
                     else look.shape(k.r, k.act in ROUND, k.act == null && w <= 1.01f)
@@ -344,6 +350,18 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
         Icons.draw(c, context, p.icons, name, cx, cy, size, ink, solid)
     }
 
+    /** Plumpy: the label in a soft rounded body of its own colour, the letters solid and bold over it. */
+    private fun plumpyLabel(c: Canvas, s: String, r: RectF, size: Float, color: Int) {
+        ink.typeface = look.font; ink.isFakeBoldText = true; ink.textSize = size
+        val tw = minOf(ink.measureText(s), r.width() * .62f)
+        val h = minOf(r.height() * .62f, size * 1.75f)
+        val b = RectF(r.centerX() - tw / 2 - 9 * u, r.centerY() - h / 2, r.centerX() + tw / 2 + 9 * u, r.centerY() + h / 2)
+        ink.style = Paint.Style.FILL
+        ink.color = ColorUtils.setAlphaComponent(color, (Color.alpha(color) * .4f).toInt())
+        c.drawRoundRect(b, h * .42f, h * .42f, ink)
+        drawText(c, s, r.centerX(), r.centerY(), size, color, tw, bold = true)
+    }
+
     private fun drawKey(c: Canvas, k: Key, pressed: Boolean = false) {
         val r = k.r
         if (k.act == "space") { drawSpace(c, k, pressed); return }
@@ -353,6 +371,7 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
         val up = shift > 0 && page == "abc"
         when {
             k.icon != null -> drawIcon(c, if (k.act == "shift" && shift == 2) "caps" else k.icon, r.centerX(), r.centerY(), 24 * u * (.5f + p.fontSize / 200f) * p.iconSize / 100f, color)
+            k.label != null && p.icons == "plumpy" -> plumpyLabel(c, k.label, r, 17 * fs, color)
             k.label != null -> drawText(c, k.label, r.centerX(), r.centerY(), 17 * fs, color, r.width() * .8f)
             else -> {
                 val hint = k.hint?.takeIf { p.hints && !(up && lang.shifted != null) }
@@ -367,7 +386,7 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
     private fun drawSpace(c: Canvas, k: Key, pressed: Boolean) {
         val r = k.r
         val ground = when (p.spaceFill) { 1 -> look.accent; 2 -> p.spaceColor; else -> 0 }
-        look.glass(c, k.path, r, if (ground != 0) ground else null, pressed, edge = look.edgeFor(false))
+        look.glass(c, k.path, r, if (ground != 0) ground else if (p.spaceGlass == 1) look.solidKey else null, pressed, edge = look.edgeFor(false))
         val photo = look.spacePicture
         if (photo != null) { c.save(); c.clipPath(k.path); if (p.spaceFit == 1) Look.contain(c, photo, r, Paint(Paint.FILTER_BITMAP_FLAG)) else Look.cover(c, photo, r, Paint(Paint.FILTER_BITMAP_FLAG)); c.restore() }
         val onGround = if (ground != 0 && ColorUtils.calculateLuminance(ground) > .45) 0xFF16181A.toInt() else Color.WHITE
@@ -547,10 +566,11 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
             val onColour = filled && (back || style == 1)
             val tinted = filled && !back && style == 4
             // Compact: the background keeps clear of its neighbours, and the icon keeps clear of the background's edge
-            val iconPx = 18 * u * p.iconSize / 100f
+            val iconPx = 18 * u * p.iconSize / 100f * p.barIconSize / 100f
             val room = minOf(h, r.width()) / 2
-            val d = minOf(room - 5 * u, 19 * u)
-            val shown = if (filled) minOf(iconPx, (d - 5.5f * u) * 2) else iconPx
+            // The background grows with a bigger icon, as far as there is room
+            val d = minOf(room - 2 * u, maxOf(19 * u, iconPx / 2 + 6 * u))
+            val shown = if (filled) minOf(iconPx, (d - 5.5f * u) * 2) else minOf(iconPx, room * 2 - 4 * u)
             if (filled) {
                 val q = RectF(cx - d, cy - d, cx + d, cy + d)
                 when {
@@ -586,7 +606,7 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
         ink.color = ColorUtils.setAlphaComponent(look.accent, if (look.dark) 64 else 44)
         c.drawRoundRect(q, q.height() / 2, q.height() / 2, ink)
         if (it === pressedItem) { ink.color = if (look.dark) 0x26FFFFFF else 0x16000000; c.drawRoundRect(q, q.height() / 2, q.height() / 2, ink) }
-        drawIcon(c, "clip", q.left + 19 * u, q.centerY(), 16 * u, look.text)
+        drawIcon(c, chipIcon, q.left + 19 * u, q.centerY(), 16 * u, look.text)
         drawText(c, text, q.left + 34 * u, q.centerY(), 15 * u, look.text, q.width() - 44 * u, left = true)
     }
 
@@ -702,6 +722,15 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
         else -> k.more.map { lang.upper(it) }
     }
 
+    /** Like Gboard: a tap near the edge of a key that makes no word goes to the neighbour that does. */
+    private fun better(k: Key, x: Float, y: Float): Key {
+        if (!p.smartTouch || !k.letter || page != "abc" || k.out.length != 1 || actions.fits(k.out)) return k
+        val inner = RectF(k.r).apply { inset(k.r.width() * .2f, k.r.height() * .16f) }
+        if (inner.contains(x, y)) return k
+        return keys.filter { o -> o !== k && o.letter && o.out.length == 1 && RectF(o.r).apply { inset(-o.r.width() * .3f, -o.r.height() * .22f) }.contains(x, y) && actions.fits(o.out) }
+            .minByOrNull { hypot(it.r.centerX() - x, it.r.centerY() - y) } ?: k
+    }
+
     private fun keyAt(x: Float, y: Float): Key? {
         var best: Key? = null
         var bd = (30 * u) * (30 * u)
@@ -760,7 +789,7 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
             invalidate()
             return
         }
-        val k = keyAt(x, y) ?: return
+        val k = keyAt(x, y)?.let { better(it, x, y) } ?: return
         val f = Finger(k, null, x, y)
         fingers.put(id, f)
         actions.feedback(0)

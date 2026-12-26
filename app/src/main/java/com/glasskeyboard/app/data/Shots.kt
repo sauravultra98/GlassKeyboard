@@ -14,6 +14,11 @@ import java.io.File
 
 /** The phone's recent screenshots, for the clipboard panel. Read only when the user allowed it. */
 object Shots {
+    /** How long a new screenshot stays in the clipboard. */
+    const val KEEP_S = 15 * 60L
+    /** And in the bar. */
+    const val CHIP_S = 2 * 60L
+
     fun permissions(): Array<String> = when {
         Build.VERSION.SDK_INT >= 34 -> arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
         Build.VERSION.SDK_INT >= 33 -> arrayOf(Manifest.permission.READ_MEDIA_IMAGES)
@@ -22,10 +27,13 @@ object Shots {
 
     fun allowed(c: Context) = permissions().any { c.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
 
-    /** Newest first, taken in the last [hours] (0: the last week). */
-    fun recent(c: Context, hours: Int, max: Int = 12): List<Uri> {
+    /** Like Gboard: only the screenshot just taken, in the last [seconds]; null when there is none. */
+    fun latest(c: Context, seconds: Long): Uri? = recent(c, seconds, 1).firstOrNull()
+
+    /** Newest first, taken in the last [seconds]. */
+    fun recent(c: Context, seconds: Long, max: Int = 12): List<Uri> {
         if (!allowed(c)) return emptyList()
-        val since = System.currentTimeMillis() / 1000 - (if (hours > 0) hours else 168) * 3600L
+        val since = System.currentTimeMillis() / 1000 - seconds
         val col = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
         val (where, args) = if (Build.VERSION.SDK_INT >= 29)
             "(${MediaStore.Images.Media.RELATIVE_PATH} LIKE ? OR ${MediaStore.Images.Media.BUCKET_DISPLAY_NAME} LIKE ?) AND ${MediaStore.Images.Media.DATE_ADDED} >= ?" to arrayOf("%Screenshot%", "%Screenshot%", "$since")

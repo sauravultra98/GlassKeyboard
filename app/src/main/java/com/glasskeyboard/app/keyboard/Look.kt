@@ -104,6 +104,8 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
     private val milk = p.frost / 100f
     /** Liquid glass: the keys turn into clear lenses, the background into a sheet of glass. */
     private val liquid = p.liquid / 100f
+    /** Translucency: on top of the glass level, how much more of the background comes through the keys, unblurred. */
+    private val see = p.keyClear / 100f
     private val liquidBg = p.liquidBg / 100f
     /** Pitch black keys: black, solid, no tint. Only their border shows where they are. */
     val blackKeys = black && p.blackKeys
@@ -116,7 +118,7 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
         else tint(ColorUtils.blendARGB(0xFFFBFFFF.toInt(), 0xFFC4CACD.toInt(), p.keyLight / 100f), .35f)
     /** Glass level: how much of the background shows through. */
     val keyFill: Int = if (opaque) ColorUtils.setAlphaComponent(keyBase, 255)
-        else ColorUtils.setAlphaComponent(keyBase, (255 * (if (black) 1f - clear * .6f else if (dark) 1f - clear * .92f else 1f - clear * .95f) * (1f - .55f * liquid)).toInt())
+        else ColorUtils.setAlphaComponent(keyBase, (255 * (if (black) 1f - clear * .6f else if (dark) 1f - clear * .92f else 1f - clear * .95f) * (1f - .55f * liquid) * (1f - see)).toInt())
     private val haze = ColorUtils.setAlphaComponent(Color.WHITE, (255 * milk * (if (dark) .055f else .16f)).toInt())
     val text = if (p.textColor != 0) p.textColor else if (dark) 0xFFE9E9E8.toInt() else 0xFF1D2629.toInt()
     val text2 = ColorUtils.setAlphaComponent(text, if (dark) 170 else 190)
@@ -131,14 +133,19 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
     val spec = p.special
     val shine = p.shine / 100f
     /** Black keys always keep a thin border, or they would vanish into the black. */
-    private val borderW = maxOf(p.border / 100f * 4f * density, if (blackKeys && p.border >= 0) 1f * density else 0f)
+    private val borderW = maxOf(if (p.borderExact >= 0) p.borderExact / 100f * density else p.border / 100f * 4f * density, if (blackKeys && p.border >= 0) 1f * density else 0f)
     /** Border below 0: the light along the edge and the dark rim fade too, down to keys with no edge at all (-100). */
     private val edgeLight = if (p.border < 0) (1f + p.border / 100f).coerceIn(0f, 1f) else 1f
     private val shadow = p.shadow / 100f
     private val depth = if (p.depthWhen == 0 || (p.depthWhen == 2) == dark) p.depth / 100f else 0f
 
-    fun accentFill() = when (spec) { 0 -> accent; 1 -> ColorUtils.setAlphaComponent(accent, if (dark) 90 else 70); else -> keyFill }
-    fun accentText() = when (spec) { 0 -> onAccent; else -> ColorUtils.blendARGB(readable(accent), if (dark) Color.WHITE else Color.BLACK, if (dark) .5f else .2f) }
+    /** The coloured keys' own colour (shift, enter...), or the theme colour. */
+    val keyAccent = if (p.accentKeyColor != 0) p.accentKeyColor else accent
+    private val onKeyAccent = if (p.accentKeyText != 0) p.accentKeyText else if (ColorUtils.calculateContrast(Color.WHITE, keyAccent) >= 2.7) Color.WHITE else 0xFF16181A.toInt()
+    fun accentFill() = when (spec) { 0 -> keyAccent; 1 -> ColorUtils.setAlphaComponent(keyAccent, if (dark) 90 else 70); else -> keyFill }
+    fun accentText() = if (p.accentKeyText != 0) p.accentKeyText else when (spec) { 0 -> onKeyAccent; else -> ColorUtils.blendARGB(readable(keyAccent), if (dark) Color.WHITE else Color.BLACK, if (dark) .5f else .2f) }
+    /** A key with no glass: for a solid space bar. */
+    val solidKey: Int get() = ColorUtils.setAlphaComponent(keyBase, 255)
 
     val accentOnGlass get() = readable(accent)
 
@@ -204,7 +211,7 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
     fun accentGlow(c: Canvas, r: RectF) {
         if (p.accentGlow <= 0 || black) return
         val rad = maxOf(r.width(), r.height()) * (.75f + .6f * p.glowSize / 100f)
-        val col = ColorUtils.setAlphaComponent(accent, (170 * p.accentGlow / 100f).toInt().coerceIn(0, 255))
+        val col = ColorUtils.setAlphaComponent(keyAccent, (170 * p.accentGlow / 100f).toInt().coerceIn(0, 255))
         glowPaint.shader = RadialGradient(r.centerX(), r.centerY(), rad, intArrayOf(col, ColorUtils.setAlphaComponent(col, Color.alpha(col) / 3), ColorUtils.setAlphaComponent(col, 0)), floatArrayOf(0f, .5f, 1f), Shader.TileMode.CLAMP)
         c.drawCircle(r.centerX(), r.centerY(), rad, glowPaint)
     }
@@ -263,12 +270,15 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
             c.restore()
         }
         if (!solid && !(opaque && color == null)) {
-            fill.color = Color.BLACK; fill.alpha = 255
+            // Translucent: the clear background first, the frost over it only in part
+            if (see > 0) aligned { s -> fill.color = Color.BLACK; fill.alpha = 255; fill.shader = s; c.drawPath(path, fill) }
+            fill.color = Color.BLACK; fill.alpha = (255 * (1f - see * .9f)).toInt()
             fill.shader = frostShader
             c.drawPath(path, fill)
             fill.shader = null
-            fill.color = haze
+            fill.color = haze; fill.alpha = (Color.alpha(haze) * (1f - see)).toInt()
             c.drawPath(path, fill)
+            fill.alpha = 255
             if (liquid > 0) lens(c, path, r)
         }
         fill.shader = null
@@ -339,6 +349,20 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
             c.drawPath(path, line)
             line.shader = null
         }
+    }
+
+    /** The clear background, lined up the way the frosted one is (panels move it). */
+    private inline fun aligned(f: (BitmapShader) -> Unit) {
+        val s = sharpShader ?: return
+        val keep = Matrix(); s.getLocalMatrix(keep)
+        val base = Matrix(); frostShader?.getLocalMatrix(base)
+        val a = FloatArray(9).also { base.getValues(it) }; val b = FloatArray(9).also { keep.getValues(it) }
+        val m = Matrix(keep)
+        if (frostShader != null) m.postTranslate(a[Matrix.MTRANS_X] - b[Matrix.MTRANS_X], a[Matrix.MTRANS_Y] - b[Matrix.MTRANS_Y])
+        s.setLocalMatrix(m)
+        f(s)
+        fill.shader = null
+        s.setLocalMatrix(keep)
     }
 
     /** Liquid glass: what is behind the key, clear and a little magnified, bent more strongly near the rim. */

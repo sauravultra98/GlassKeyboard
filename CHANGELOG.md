@@ -1,5 +1,21 @@
 # Changelog
 
+## v1.17.0
+
+- **Translucency** for the keys (Keys → Glass): up to fully see-through, on top of the glass level
+- **Key width** (Keys → Shape): thinner keys that still answer in their whole place
+- **Exact border thickness** in 0.01 dp steps, and **− and + buttons** on every slider for exact values
+- **Colours for the coloured keys**: shift, enter, ?123 and the others can have their own colour and letter colour (Keys → Colours)
+- **Space bar glass or solid** (Space bar → Background)
+- **Bigger top bar icons** (Top bar → Icon size); their round backgrounds grow with them
+- **Plumpy** draws ?123, ABC and =\\< in its own style, in a soft rounded body with bold letters
+- **Screenshots**: only the one you just took shows in the clipboard, and for two minutes in the bar too, ready to send
+- **Smart key targeting**: a tap between two keys goes to the one that makes a word, like Gboard (Typing → Accuracy)
+- **Theme pack previews**: tap a pack to see it light and dark on the real keyboard, then Apply
+- **Updates**: the notification has a Download button, shows the download with a progress bar and then an Install button; the app shows a pop-up with the news, the progress and Install
+- **New look for the app**: a big title, search for any setting, rounder cards, coloured icons, switches with a tick, sliders with − and +, a wavy progress bar
+- **The app follows your accent colour** exactly: buttons, switches and sliders now show the colour you picked, not a softened tone of it
+
 ## v1.16.0
 
 - **Liquid glass**: two new sliders in Theme → Glass. **Liquid glass on keys** turns keys into clear lenses: what is behind them is a little magnified and bends at the edges, with light caught on two corners. **Liquid glass on background** makes the keyboard one sheet of glass, with a bright top edge, light on the sides and a soft streak across. Each can be set apart for the light and the dark look
