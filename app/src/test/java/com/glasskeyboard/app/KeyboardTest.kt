@@ -259,6 +259,22 @@ class KeyboardTest {
         touch(MotionEvent.ACTION_UP, pts.last().first, pts.last().second)
     }
 
+    @Test fun spaceBarPops() {
+        v.setLook(Look.of(c, p)); lay(v)
+        val (x, y) = v.find("space")!!
+        touch(MotionEvent.ACTION_DOWN, x, y)
+        shot("space_bubble")
+        touch(MotionEvent.ACTION_UP, x, y)
+    }
+
+    @Test fun iconNamesFromALauncherPack() {
+        val x = android.util.Xml.newPullParser()
+        x.setInput("<resources><category title=\"A\"/><item drawable=\"camera\"/><item component=\"b\" drawable=\"maps\"/><item drawable=\"camera\"/><item component=\"c\"/></resources>".reader())
+        val names = LinkedHashSet<String>()
+        com.glasskeyboard.app.data.LauncherIcons.read(x, names)
+        assertEquals(listOf("camera", "maps"), names.toList())
+    }
+
     @Test fun rainbowTrailPicture() {
         p.trailColor = 2
         v.setLook(Look.of(c, p)); lay(v)
@@ -414,6 +430,16 @@ class KeyboardTest {
         look("plumpy_no_body_dark", true) { icons = "plumpy"; iconBody = 0 }
         look("plates_liquid_dark", true) { applyPack(Packs.builtIn()[0].second); mode = 2; night.apply { plateShape = 2; plateLiquid = 90; platePad = 14 } }
         look("plates_offset", false) { icons = "plumpy"; plates = "label,shift,delete,enter,emoji"; plateShift = 25 }
+        for (s in 0..2) look("plates_all_$s", true) { icons = "plumpy"; plates = "label,shift,delete,enter,emoji,space"; plateShape = s; logo = "google" }
+        look("space_plate_text", false) { plates = "space"; plateShape = 2; logo = "text"; logoText = "Hello" }
+        fun space(f: Prefs.() -> Unit): Prefs.() -> Unit = {
+            val b = Bitmap.createBitmap(400, 100, Bitmap.Config.ARGB_8888)
+            for (x in 0 until 400) for (y in 0 until 100) b.setPixel(x, y, if ((x / 25 + y / 25) % 2 == 0) 0xFF1565C0.toInt() else 0xFFFFC107.toInt())
+            spaceFile.parentFile?.mkdirs(); spaceFile.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+            spaceFill = 3; f()
+        }
+        look("space_picture", false, space {})
+        look("space_picture_faint_blurred", false, space { spaceAlpha = 50; spaceBlur = 60 })
         look("plates_square", false) { plates = "label,shift,delete,enter"; plateShape = 1 }
         look("key_width_130_height_80", false) { keyWidth = 130; keyHeight = 80 }
         look("translucent_glass_off_dark", true) { glassOn = false; keyClear = 100; preset = "crimson" }

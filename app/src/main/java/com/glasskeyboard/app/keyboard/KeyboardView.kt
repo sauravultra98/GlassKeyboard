@@ -391,13 +391,13 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
     }
 
     /** The soft plate behind a key's icon or label: rounded, square or round, maybe with a fine border. Set off a little in Plumpy. */
-    private fun plate(c: Canvas, r: RectF, w0: Float, h0: Float, color: Int, icon: Boolean): RectF {
+    private fun plate(c: Canvas, r: RectF, w0: Float, h0: Float, color: Int, icon: Boolean, most: Float = .7f, wide: Boolean = false): RectF {
         val pad = p.platePad.coerceIn(0, 30) * u
         var w = if (icon) w0 + pad else w0
         var h = if (icon) h0 + pad else h0
         // Well inside the key: at most 70% of its height. A circle stays round, also on a narrow key
-        if (p.plateShape == 2) { val d = minOf(maxOf(w, h), r.height() * .7f, r.width() - 10 * u); w = d; h = d }
-        else { h = minOf(h, r.height() * .7f); w = minOf(w, r.width() - 14 * u) }
+        if (p.plateShape == 2 && !wide) { val d = minOf(maxOf(w, h), r.height() * most, r.width() - 10 * u); w = d; h = d }
+        else { h = minOf(h, r.height() * most); w = minOf(w, r.width() - 14 * u) }
         val b = RectF(r.centerX() - w / 2, r.centerY() - h / 2, r.centerX() + w / 2, r.centerY() + h / 2)
         // Centred on the icon unless asked to sit off a little, like a shadow
         val shift = p.plateShift.coerceIn(0, 40) / 10f * u
@@ -430,7 +430,10 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
         val fs = p.fontSize / 100f * u
         val up = shift > 0 && page == "abc"
         when {
-            k.icon != null && plateFor(k) -> { val s = 24 * u * (.5f + p.fontSize / 200f) * p.iconSize / 100f; plate(c, r, s, s, color, true); drawIcon(c, if (k.act == "shift" && shift == 2) "caps" else k.icon, r.centerX(), r.centerY(), s, color) }
+            k.icon != null && plateFor(k) -> { val s = 24 * u * (.5f + p.fontSize / 200f) * p.iconSize / 100f; plate(c, r, s, s, color, true)
+                // Delete is a lopsided shape: what is drawn is centred on the plate, not its box
+                val (mx, my) = if (k.icon == "del") Icons.middle(context, p.icons, "del", p.plateShape == 2) else 0f to 0f
+                drawIcon(c, if (k.act == "shift" && shift == 2) "caps" else k.icon, r.centerX() - mx * s, r.centerY() - my * s, s, color) }
             k.icon != null -> drawIcon(c, if (k.act == "shift" && shift == 2) "caps" else k.icon, r.centerX(), r.centerY(), 24 * u * (.5f + p.fontSize / 200f) * p.iconSize / 100f, color)
             k.label != null && plateFor(k) -> plumpyLabel(c, k.label, r, 17 * fs, color)
             k.label != null -> drawText(c, k.label, r.centerX(), r.centerY(), 17 * fs, color, r.width() * .8f)
@@ -461,46 +464,69 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
         val ground = when (p.spaceFill) { 1 -> look.accent; 2 -> p.spaceColor; else -> 0 }
         look.glass(c, k.path, r, if (ground != 0) ground else if (p.spaceGlass == 1) look.solidKey else null, pressed, edge = look.edgeFor(false))
         val photo = look.spacePicture
-        if (photo != null) { c.save(); c.clipPath(k.path); if (p.spaceFit == 1) Look.contain(c, photo, r, Paint(Paint.FILTER_BITMAP_FLAG)) else Look.cover(c, photo, r, Paint(Paint.FILTER_BITMAP_FLAG)); c.restore() }
+        if (photo != null) {
+            val pen = Paint(Paint.FILTER_BITMAP_FLAG).apply { alpha = 255 * p.spaceAlpha.coerceIn(0, 100) / 100 }
+            c.save(); c.clipPath(k.path); if (p.spaceFit == 1) Look.contain(c, photo, r, pen) else Look.cover(c, photo, r, pen); c.restore()
+            // The picture covers the glass's own pressed look: show the press on top of it
+            if (pressed) { ink.style = Paint.Style.FILL; ink.color = if (look.dark) 0x33FFFFFF else 0x22000000; c.drawPath(k.path, ink) }
+        }
+        spaceFace(c, r, ground, photo != null)
+    }
+
+    /** What stands on the space bar: its logo or words. [bubble]: the same in the bubble above it, without plates. */
+    private fun spaceFace(c: Canvas, r: RectF, ground: Int, photo: Boolean, bubble: Boolean = false) {
         val onGround = if (ground != 0 && ColorUtils.calculateLuminance(ground) > .45) 0xFF16181A.toInt() else Color.WHITE
-        val quiet = if (ground != 0 || photo != null) onGround else look.text2
+        val quiet = if (ground != 0 || photo) onGround else if (bubble) look.text else look.text2
+        val plated = !bubble && "space" in p.plateKeys
+        val badge = p.badge && !bubble && !plated
         val cx = r.centerX(); val cy = r.centerY()
-        val word = when (p.logo) { "language" -> lang.name; "text" -> p.logoText; else -> null }
+        val word = when (p.logo) { "language" -> lang.name; "text" -> p.logoText; "none" -> if (bubble) lang.name else null; else -> null }
         val badgeFill = if (ground != 0) 0x26FFFFFF else null
-        val logoShown = photo == null || p.spaceLogo
+        val logoShown = !photo || p.spaceLogo
         if (word != null && word.isNotBlank() && logoShown) {
-            if (p.badge && p.logo == "text") {
+            if (plated) {
+                ink.typeface = look.font; ink.isFakeBoldText = false; ink.textSize = 14.5f * u
+                plate(c, r, ink.measureText(word).coerceAtMost(r.width() * .8f) + (p.platePad.coerceIn(0, 30) + 3) * u, 24 * u, quiet, false, wide = true)
+            }
+            if (badge && p.logo == "text") {
                 ink.typeface = look.font; ink.textSize = 14.5f * u
                 val w = (ink.measureText(word) + 28 * u).coerceAtMost(r.width() - 12 * u)
                 val b = RectF(cx - w / 2, cy - 15 * u, cx + w / 2, cy + 15 * u)
                 plate(c, b, badgeFill, quiet)
             }
-            val filled = p.badge && p.logo == "text" && p.badgeStyle == 1
+            val filled = badge && p.logo == "text" && p.badgeStyle == 1
             drawText(c, word, cx, cy, 14.5f * u, if (p.logoColor != 0) p.logoColor else if (filled) look.onAccent else quiet, r.width() * .8f)
         } else if (word == null && p.logo != "none" && logoShown) {
-            val rad = min(20 * u * p.logoSize / 100f, r.height() / 2 - 2 * u)
-            if (p.badge) {
+            var rad = min(20 * u * p.logoSize / 100f, r.height() / 2 - 2 * u)
+            if (plated) {
+                // The logo keeps inside its plate, however big it is asked to be
+                val b = plate(c, r, rad * 1.2f, rad * 1.2f, quiet, true, most = .88f)
+                rad = min(rad, b.height() * .82f / 1.2f)
+            }
+            if (badge) {
                 val b = RectF(cx - rad, cy - rad, cx + rad, cy + rad)
                 // The G sits on a white plate, like a button
                 plate(c, b, badgeFill, quiet, if (p.logo == "google") (if (look.dark) 0xFF2B2B2B.toInt() else Color.WHITE) else look.accent)
             }
             val own = look.logoPicture
-            if (p.logo == "google") drawG(c, cx, cy, rad * (if (p.badge) .62f else .9f))
+            if (p.logo == "google") drawG(c, cx, cy, rad * (if (badge || plated) .62f else .9f))
             else if (p.logo == "picture" && own != null) {
-                val q = if (p.badge) rad * .92f else rad
+                // An icon from a pack is shown whole; a photo is cut round to fill its plate
+                val cut = badge && !p.logoWhole
+                val q = if (cut) rad * .92f else if (badge || plated) rad * .66f else rad
                 c.save()
-                if (p.badge) c.clipPath(look.pill(RectF(cx - q, cy - q, cx + q, cy + q)))
-                val s = if (p.badge) 2 * q / min(own.width, own.height) else 2 * q / maxOf(own.width, own.height)
+                if (cut) c.clipPath(look.pill(RectF(cx - q, cy - q, cx + q, cy + q)))
+                val s = if (cut) 2 * q / min(own.width, own.height) else 2 * q / maxOf(own.width, own.height)
                 c.drawBitmap(own, null, RectF(cx - own.width * s / 2, cy - own.height * s / 2, cx + own.width * s / 2, cy + own.height * s / 2), Paint(Paint.FILTER_BITMAP_FLAG))
                 c.restore()
             } else {
-                val color = if (p.logoColor != 0) p.logoColor else if (p.badge && p.badgeStyle == 1) look.onAccent
-                    else if (ground != 0 || (photo != null && !p.badge)) onGround else look.accentOnGlass
+                val color = if (p.logoColor != 0) p.logoColor else if (badge && p.badgeStyle == 1) look.onAccent
+                    else if (ground != 0 || (photo && !badge)) onGround else look.accentOnGlass
                 drawIcon(c, if (p.logo == "picture") "star" else p.logo.removePrefix("icon:"), cx, cy, rad * 1.2f, color)
             }
         }
         // With more than one language and no logo, show which one is on
-        if (languageCount > 1 && p.logo == "none" && r.width() > 130 * u) drawText(c, lang.short, r.right - 21 * u, cy, 11 * u, quiet, 26 * u)
+        if (!bubble && languageCount > 1 && p.logo == "none" && r.width() > 130 * u) drawText(c, lang.short, r.right - 21 * u, cy, 11 * u, quiet, 26 * u)
     }
 
     /** The round plate behind a logo: glass, filled with [solid], or only an outline in [line]. */
@@ -708,6 +734,15 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
         val k = f.key ?: return
         if (f.swiping || f.done && f.choices.isEmpty()) return
         if (f.choices.isEmpty()) {
+            if (p.popup && p.spacePop && k.act == "space" && !f.moved) {
+                // The space bar pops too: a wide bubble with its logo
+                val h = maxOf(k.r.height() * 1.12f, 50 * u); val w = minOf(110 * u, k.r.width())
+                val top = (k.r.top - 4 * u - h).coerceAtLeast(u)
+                val b = RectF(k.r.centerX() - w / 2, top, k.r.centerX() + w / 2, top + h)
+                look.glass(c, look.pill(b, 16 * u), b, ColorUtils.setAlphaComponent(look.float, 255), flat = true)
+                spaceFace(c, b, 0, false, bubble = true)
+                return
+            }
             if (!p.popup || k.act != null || hidden) return
             // Like Gboard: a rounded box of the key's own colour just above the key, the letter big in it
             val w = maxOf(k.r.width(), 40 * u); val h = maxOf(k.r.height() * 1.12f, 50 * u)

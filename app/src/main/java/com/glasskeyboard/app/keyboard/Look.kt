@@ -514,7 +514,15 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
     }
 
     val logoPicture: Bitmap? by lazy { if (p.logo == "picture") decode(p.logoFile, 256) else null }
-    val spacePicture: Bitmap? by lazy { if (p.spaceFill == 3) decode(p.spaceFile, 900) else null }
+    val spacePicture: Bitmap? by lazy {
+        val b = if (p.spaceFill == 3) decode(p.spaceFile, 900) else null
+        if (b == null || p.spaceBlur <= 0) b else {
+            // Blurred small: quicker, and nothing sharp is lost
+            val s = minOf(1f, 360f / maxOf(b.width, b.height))
+            Bitmap.createScaledBitmap(b, (b.width * s).toInt().coerceAtLeast(1), (b.height * s).toInt().coerceAtLeast(1), true)
+                .copy(Bitmap.Config.ARGB_8888, true).also { blur(it, (maxOf(it.width, it.height) * .05f * p.spaceBlur.coerceIn(0, 100) / 100f).toInt().coerceAtLeast(1)) }
+        }
+    }
 
     companion object {
         fun isDark(context: Context, p: Prefs) = when (p.mode) {
