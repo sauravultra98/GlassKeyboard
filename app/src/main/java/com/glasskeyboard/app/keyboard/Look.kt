@@ -361,7 +361,7 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
             else -> context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
         }
 
-        fun of(context: Context, p: Prefs = Prefs.get(context)) = Look(context, p, isDark(context, p))
+        fun of(context: Context, p: Prefs = Prefs.get(context)): Look { val dark = isDark(context, p); return Look(context, p.forDark(dark), dark) }
 
         /** The phone's Monet colour (Android 12+), or the wallpaper's main colour before that. */
         fun wallpaperColor(context: Context, dark: Boolean): Int? = runCatching {
