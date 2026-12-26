@@ -132,7 +132,9 @@ class GlassKeyboardService : InputMethodService(), Actions, PanelHost {
     private fun pad(w: View, i: WindowInsets) {
         val b = if (Build.VERSION.SDK_INT >= 30) i.getInsets(WindowInsets.Type.navigationBars() or WindowInsets.Type.captionBar()).bottom
         else @Suppress("DEPRECATION") i.systemWindowInsetBottom
-        if (w.paddingBottom != b) w.setPadding(0, 0, 0, b)
+        // The keyboard draws its background on under the navigation bar
+        view?.navInset = b
+        if (w.paddingBottom != 0) w.setPadding(0, 0, 0, 0)
     }
 
     override fun onConfigurationChanged(c: Configuration) { super.onConfigurationChanged(c); restyle() }

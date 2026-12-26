@@ -115,7 +115,9 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(s, s)
             }
             val seed = remember(v, dark) { Look.of(this, p).accent }
-            GlassTheme(dark, p.colorSource == 1, seed, p.pitchBlack) {
+            val appWall = when (p.appColors) { 1 -> true; 2 -> false; else -> p.colorSource == 1 }
+            val appSeed = if (p.appColors == 2) (if (dark) p.appAccentDark else p.appAccentLight) else seed
+            GlassTheme(dark, appWall, appSeed, p.appBlack || (p.appColors == 0 && p.pitchBlack)) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) { Pages(p, v, page.value, { page.value = it }, resumed.intValue, updater) }
             }
         }
@@ -135,7 +137,7 @@ class MainActivity : ComponentActivity() {
 
 private val TITLES = mapOf(
     "" to "Glass Keyboard", "theme" to "Theme", "keys" to "Keys", "space" to "Space bar", "icons" to "Icons", "languages" to "Languages", "typing" to "Typing", "layout" to "Layout",
-    "feel" to "Sound and vibration", "clipboard" to "Clipboard", "stickers" to "Stickers and GIFs", "updates" to "App updates", "about" to "About",
+    "feel" to "Sound and vibration", "clipboard" to "Clipboard", "stickers" to "Stickers and GIFs", "updates" to "App updates", "app" to "App look", "about" to "About",
 )
 private val WITH_PREVIEW = setOf("theme", "keys", "space", "icons", "layout")
 
@@ -174,6 +176,7 @@ private fun Pages(p: Prefs, version: Int, page: String, go: (String) -> Unit, re
                             "stickers" -> StickersPage(if (adding) page else null) { go("stickers") }
                             "updates" -> UpdatesPage(p, updater)
                             "about" -> AboutPage()
+                            "app" -> AppPage(p)
                         }
                     }
                 }
@@ -251,6 +254,7 @@ private fun Home(p: Prefs, go: (String) -> Unit, resumed: Int, updater: Updater)
         row { LinkRow(Icons.Rounded.ContentPaste, "Clipboard", null, if (p.clipboard) "On" else "Off") { go("clipboard") } }
         row { LinkRow(Icons.Rounded.EmojiEmotions, "Stickers and GIFs", "Your own pictures") { go("stickers") } }
         row { LinkRow(Icons.Rounded.SystemUpdate, "App updates", null, BuildConfig.VERSION_NAME) { go("updates") } }
+        row { LinkRow(Icons.Rounded.DarkMode, "App look", "Colours and pitch black for this app") { go("app") } }
         row { LinkRow(Icons.Rounded.Info, "About", "Privacy, licences") { go("about") } }
     }
 }
@@ -332,10 +336,14 @@ private fun ThemePage(p: Prefs) {
             if (p.plain) {
                 row { ColourRow("In light mode", p.plainLight, false, "White, light grey or any colour", reset = p.resetFor("plainLight")) { p.plainLight = it } }
                 row { ColourRow("In dark mode", p.plainDark, false, "Black, dark grey or any colour", reset = p.resetFor("plainDark")) { p.plainDark = it } }
-            } else row { SliderRow("Glow", p.glow, hint = "The soft colours behind the glass", reset = p.resetFor("glow")) { p.glow = it } }
+            } else {
+                row { SliderRow("Glow", p.glow, hint = "The soft colours behind the glass", reset = p.resetFor("glow")) { p.glow = it } }
+                row { SliderRow("Glow size", p.glowSize, 40..220, "How far and how softly the colours spread", reset = p.resetFor("glowSize")) { p.glowSize = it } }
+            }
         }
     }
     Group("Colour") {
+        row { SliderRow("Coloured key glow", p.accentGlow, hint = "A soft light of the theme colour around shift, enter and the other coloured keys", reset = p.resetFor("accentGlow")) { p.accentGlow = it } }
         row { ChoiceRow("Colour from", listOf(0 to "The theme", 1 to "Wallpaper (Monet)", 2 to "My own"), p.colorSource, reset = p.resetFor("colorSource")) { p.colorSource = it } }
         if (p.colorSource == 2) row { ColourRow("My colour", p.accent, false, reset = p.resetFor("accent")) { p.accent = it } }
         if (p.colorSource == 0) row { SwitchRow(null, "Monet tint", "Lean any theme to your wallpaper's colours", p.monetTint, reset = p.resetFor("monetTint")) { p.monetTint = it } }
@@ -780,5 +788,20 @@ private fun IconChooser(p: Prefs) {
                 Alignment.Center,
             ) { PackIconImage(p.icons, n, 24) }
         }
+    }
+}
+
+/** The settings app's own colours, apart from the keyboard's. */
+@Composable
+private fun AppPage(p: Prefs) {
+    Group("Colours") {
+        row { ChoiceRow("App colours", listOf(0 to "Like the keyboard", 1 to "Monet (wallpaper)", 2 to "My colours"), p.appColors, if (android.os.Build.VERSION.SDK_INT < 31) "Monet needs Android 12" else null, reset = p.resetFor("appColors")) { p.appColors = it } }
+        if (p.appColors == 2) {
+            row { ColourRow("Accent in light mode", p.appAccentLight, false, reset = p.resetFor("appAccentLight")) { p.appAccentLight = it } }
+            row { ColourRow("Accent in dark mode", p.appAccentDark, false, reset = p.resetFor("appAccentDark")) { p.appAccentDark = it } }
+        }
+    }
+    Group("Dark mode") {
+        row { SwitchRow(null, "Pitch black", "A fully black app in dark mode, best on OLED screens", p.appBlack, reset = p.resetFor("appBlack")) { p.appBlack = it } }
     }
 }
