@@ -60,6 +60,23 @@ object Icons {
         return all.keys.filter { it.startsWith("glass/") }.map { it.removePrefix("glass/") }.sorted()
     }
 
+    private val middles = HashMap<String, Pair<Float, Float>>()
+
+    /** How far the middle of what is drawn lies from the middle of the icon's box, as a part of its size.
+     *  [round]: the middle of the smallest circle round it, which is what looks centred on a round plate. */
+    @Synchronized fun middle(context: Context, pack: String, name: String, round: Boolean): Pair<Float, Float> = middles.getOrPut("$pack/$name/$round") {
+        val icon = get(context, pack, name) ?: return@getOrPut 0f to 0f
+        val all = RectF(); val one = RectF()
+        for ((_, p) in icon.layers) { p.computeBounds(one, true); all.union(one) }
+        var x = all.centerX(); var y = all.centerY()
+        if (round) {
+            val pts = icon.layers.flatMap { (_, p) -> p.approximate(icon.size / 200f).toList().chunked(3).map { it[1] to it[2] } }
+            // Steps towards the farthest point, each smaller than the last, settle on the circle's middle
+            for (i in 1..400) { val far = pts.maxByOrNull { (a, b) -> (a - x) * (a - x) + (b - y) * (b - y) } ?: break; x += (far.first - x) / (i + 1); y += (far.second - y) / (i + 1) }
+        }
+        (x - icon.x) / icon.size - .5f to (y - icon.y) / icon.size - .5f
+    }
+
     /** Draws [name] centred on [cx],[cy]. */
     @Synchronized fun draw(c: Canvas, context: Context, pack: String, name: String, cx: Float, cy: Float, size: Float, paint: Paint, solid: Boolean = false, bodyAmount: Float = 1f, bodyColor: Int = 0) {
         val icon = get(context, pack, name) ?: return

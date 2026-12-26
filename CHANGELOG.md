@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.21.0
+
+- **Delete key**: its icon now sits in the middle of its plate
+- **Space bar plate** (Icons → Key plates): the same plate as the other keys, behind the space bar's logo or text
+- **Space bar picture**: opacity and blur
+- **Launcher icon packs** (Space bar → Logo): put any icon of an installed icon pack on the space bar
+- **Space bar bubble**: tapping space pops up its logo, like the letters do (Layout). A tap now also shows on a space bar with a picture
+
 ## v1.20.0
 
 - **Key plates centred** on their icons (they used to sit a little down and right in Plumpy)

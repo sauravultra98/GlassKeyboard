@@ -73,6 +73,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -82,6 +83,7 @@ import com.glasskeyboard.app.BuildConfig
 import com.glasskeyboard.app.core.UpdateJob
 import com.glasskeyboard.app.core.UpdateState
 import com.glasskeyboard.app.core.Updater
+import com.glasskeyboard.app.data.LauncherIcons
 import com.glasskeyboard.app.data.Packs
 import com.glasskeyboard.app.data.Prefs
 import com.glasskeyboard.app.data.Shots
@@ -499,7 +501,9 @@ private fun KeysPage(p: Prefs) {
 
 @Composable
 private fun SpacePage(p: Prefs) {
-    val logo = picturePicker(512, true, { p.logoFile }) { p.logo = "picture"; p.touch() }
+    val logo = picturePicker(512, true, { p.logoFile }) { p.logoWhole = false; p.logo = "picture"; p.touch() }
+    var packs by remember { mutableStateOf(false) }
+    if (packs) LauncherIconDialog(p) { packs = false }
     val back = picturePicker(1200, false, { p.spaceFile }) { p.spaceFill = 3; p.touch() }
     Group("Logo") {
         row { ChoiceRow(null, listOf("none" to "None", "google" to "G") + PackIcons.logos + listOf("icon" to "Pack icon", "language" to "Language", "text" to "My text", "picture" to "My picture"), if (p.logo.startsWith("icon:")) "icon" else p.logo, reset = p.resetFor("logo")) {
@@ -511,6 +515,7 @@ private fun SpacePage(p: Prefs) {
             var t by remember { mutableStateOf(p.logoText) }
             OutlinedTextField(t, { t = it.take(24); p.logoText = t }, Modifier.fillMaxWidth().padding(14.dp), label = { Text("Text on the space bar") }, singleLine = true)
         }
+        row { LinkRow(Icons.Rounded.Apps, "Icon from a launcher icon pack", "Any icon of the icon packs installed on this phone") { packs = true } }
         if (p.logo == "picture") row { LinkRow(Icons.Rounded.Image, "Choose another picture") { logo() } }
         if (p.logoFile.exists()) row { LinkRow(Icons.Rounded.Delete, "Remove my picture", "Deletes it; the star comes back") { p.logoFile.delete(); if (p.logo == "picture") p.logo = "star"; p.touch() } }
         if (p.logo != "none" && p.logo != "language") row { SwitchRow(null, if (p.logo == "google") "Round plate" else "Glass badge", "A round plate behind the logo", p.badge, reset = p.resetFor("badge")) { p.badge = it } }
@@ -527,6 +532,8 @@ private fun SpacePage(p: Prefs) {
         if (p.spaceFill == 3) {
             row { LinkRow(Icons.Rounded.Image, "Choose another picture") { back() } }
             row { ChoiceRow("Picture", listOf(0 to "Fill the space bar", 1 to "Whole picture, centred"), p.spaceFit, reset = p.resetFor("spaceFit")) { p.spaceFit = it } }
+            row { SliderRow("Picture opacity", p.spaceAlpha, 0..100, "Lower lets the key's glass show through", reset = p.resetFor("spaceAlpha")) { p.spaceAlpha = it } }
+            row { SliderRow("Picture blur", p.spaceBlur, 0..100, "Softens the space bar picture", reset = p.resetFor("spaceBlur")) { p.spaceBlur = it } }
             row { SwitchRow(null, "Logo on top of the picture", "The logo you chose above, over the picture", p.spaceLogo, reset = p.resetFor("spaceLogo")) { p.spaceLogo = it } }
         }
         if (p.spaceFile.exists()) row { LinkRow(Icons.Rounded.Delete, "Remove the picture", "Deletes it; the space bar looks like the keys again") { p.spaceFile.delete(); if (p.spaceFill == 3) p.spaceFill = 0; p.touch() } }
@@ -549,7 +556,7 @@ private fun IconsPage(p: Prefs) {
                 }
                 val on = p.plateKeys
                 FlowRow(Modifier.padding(top = 9.dp), horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    for ((id, name) in listOf("label" to "?123 / ABC", "sym2" to "=\\<", "shift" to "Shift", "delete" to "Delete", "enter" to "Enter", "emoji" to "Emoji")) {
+                    for ((id, name) in listOf("label" to "?123 / ABC", "sym2" to "=\\<", "shift" to "Shift", "delete" to "Delete", "enter" to "Enter", "emoji" to "Emoji", "space" to "Space bar")) {
                         androidx.compose.material3.FilterChip(id in on, { p.plates = (if (id in on) on - id else on + id).joinToString(",") }, { Text(name) },
                             leadingIcon = if (id in on) ({ Icon(Icons.Rounded.Check, null, Modifier.size(18.dp)) }) else null, shape = RoundedCornerShape(18.dp))
                     }
@@ -659,6 +666,7 @@ private fun LayoutPage(p: Prefs) {
         if (p.hints) row { ChoiceRow("Corner symbol place", listOf(0 to "Top right", 1 to "Top left", 2 to "Top middle", 3 to "Bottom right"), p.hintPlace, reset = p.resetFor("hintPlace")) { p.hintPlace = it } }
         row { SliderRow("Top row padding", p.topPad, 0..30, "Room between the top bar and the first row of keys", " dp", reset = p.resetFor("topPad")) { p.topPad = it } }
         row { SwitchRow(null, "Letter bubble", "Shows the letter above your finger", p.popup, reset = p.resetFor("popup")) { p.popup = it } }
+        if (p.popup) row { SwitchRow(null, "Space bar bubble", "The space bar's logo pops up when you tap it", p.spacePop, reset = p.resetFor("spacePop")) { p.spacePop = it } }
         row { ChoiceRow("One hand", listOf(-1 to "Left", 0 to "Off", 1 to "Right"), p.oneHand, reset = p.resetFor("oneHand")) { p.oneHand = it } }
         row { SliderRow("Hold time", p.holdMs, 180..700, "Before a held key shows its symbols", " ms", reset = p.resetFor("holdMs")) { p.holdMs = it } }
     }
@@ -1004,6 +1012,48 @@ private fun IconChooser(p: Prefs) {
             ) { PackIconImage(p.icons, n, 24) }
         }
     }
+}
+
+/** Picks an icon of an installed launcher icon pack for the space bar. */
+@Composable
+private fun LauncherIconDialog(p: Prefs, close: () -> Unit) {
+    val c = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var packs by remember { mutableStateOf<List<LauncherIcons.Pack>?>(null) }
+    var pack by remember { mutableStateOf<LauncherIcons.Pack?>(null) }
+    var names by remember { mutableStateOf<List<String>?>(null) }
+    var find by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) { val l = withContext(Dispatchers.IO) { LauncherIcons.packs(c) }; packs = l; pack = l.firstOrNull() }
+    LaunchedEffect(pack) { names = null; pack?.let { k -> names = withContext(Dispatchers.IO) { LauncherIcons.names(c, k.id) } } }
+    val shown = remember(names, find) { val q = find.trim().replace(' ', '_'); names.orEmpty().filter { q.isEmpty() || it.contains(q, true) } }
+    androidx.compose.material3.AlertDialog(close, confirmButton = { androidx.compose.material3.TextButton(close) { Text("Close") } }, title = { Text("Launcher icon packs") }, text = {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            val all = packs
+            if (all == null) Text("Looking for icon packs…")
+            else if (all.isEmpty()) Text("No icon pack found. Install one made for launchers like Nova from the Play Store, then come back here.")
+            else {
+                androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    items(all.size) { i -> androidx.compose.material3.FilterChip(all[i].id == pack?.id, { pack = all[i] }, { Text(all[i].name) }) }
+                }
+                SearchField(find, "Search icons") { find = it }
+                if (names == null) Text("Loading…") else if (shown.isEmpty()) Text("No icons found")
+                val k = pack
+                if (k != null) androidx.compose.foundation.lazy.grid.LazyVerticalGrid(androidx.compose.foundation.lazy.grid.GridCells.Adaptive(56.dp), Modifier.fillMaxWidth().height(340.dp)) {
+                    items(shown.size, key = { k.id + "/" + shown[it] }) { i ->
+                        val name = shown[i]
+                        var b by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+                        LaunchedEffect(Unit) { b = withContext(Dispatchers.IO) { LauncherIcons.picture(c, k.id, name, 112) } }
+                        Box(Modifier.size(56.dp).clip(RoundedCornerShape(14.dp)).clickable(onClickLabel = name) {
+                            scope.launch {
+                                if (withContext(Dispatchers.IO) { LauncherIcons.save(c, k.id, name, p.logoFile) }) { p.logoWhole = true; p.logo = "picture"; p.touch(); close() }
+                                else Toast.makeText(c, "Could not open that icon", Toast.LENGTH_SHORT).show()
+                            }
+                        }, Alignment.Center) { b?.let { androidx.compose.foundation.Image(it.asImageBitmap(), name, Modifier.size(44.dp)) } }
+                    }
+                }
+            }
+        }
+    })
 }
 
 /** The settings app's own colours, apart from the keyboard's. */
