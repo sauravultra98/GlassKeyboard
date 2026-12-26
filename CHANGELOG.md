@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.20.0
+
+- **New settings look**: each group is one rounded card with a soft rim, rows parted by fine lines, a round coloured badge for each icon, bigger titles, and a round back button
+
 ## v1.19.0
 
 - **Key plates** (Icons → Key plates): a soft shape behind the icon or label of the keys you pick (?123 / ABC, =\\<, shift, delete, enter, emoji), in any icon pack. Rounded, square or circle, with or without a fine border, and as strong as you like

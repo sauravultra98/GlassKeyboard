@@ -168,10 +168,13 @@ private fun Pages(p: Prefs, version: Int, page: String, go: (String) -> Unit, re
                     Icon(Icons.Rounded.Keyboard, null, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
                 }
             }
-        } else Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            androidx.compose.material3.FilledTonalIconButton({ go("") }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
-            Spacer(Modifier.width(10.dp))
-            Text(TITLES[now] ?: "", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+        } else Row(Modifier.fillMaxWidth().height(80.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            // A round back button with a soft rim, then the page's title, big
+            Box(Modifier.size(54.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).border(1.6.dp, MaterialTheme.colorScheme.outline.copy(alpha = .5f), CircleShape).clickable { go("") }, Alignment.Center) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", Modifier.size(26.dp))
+            }
+            Spacer(Modifier.width(18.dp))
+            Text(TITLES[now] ?: "", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
         }
         UpdatePopup(updater, now != "updates")
         if (now in WITH_PREVIEW) Preview(edit, if (p.split) editDark else null, version)
