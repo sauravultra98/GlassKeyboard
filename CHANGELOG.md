@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.21.4
+
+- **Space bar**: no pop-up when you tap it, only a light press. Turn it back on with Space bar bubble in Layout
+- **Settings app size**: 20% smaller than the original instead of 30%, and the keyboard previews too, also the one of a saved theme
+
 ## v1.21.3
 
 - **Smaller keyboard preview** in the settings app: 30% smaller, so more settings fit under it

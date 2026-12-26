@@ -110,12 +110,12 @@ class MainActivity : ComponentActivity() {
     private val resumed = mutableIntStateOf(0)
     private val updater get() = (application as App).updater
 
-    /** The settings app is drawn at 70% of the phone's display size, dialogs too. The keyboard itself is not touched. */
+    /** The settings app is drawn at 80% of the phone's display size, dialogs too. The keyboard itself is not touched. */
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(base)
         applyOverrideConfiguration(android.content.res.Configuration().apply {
             fontScale = 0f // not set: the phone's own text size stays
-            densityDpi = (base.resources.configuration.densityDpi * .7f).toInt()
+            densityDpi = (base.resources.configuration.densityDpi * .8f).toInt()
         })
     }
 
@@ -250,7 +250,7 @@ private fun PackPreview(name: String, pack: org.json.JSONObject, close: () -> Un
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 ChoiceRow(null, listOf(false to "Light", true to "Dark"), dark) { dark = it }
                 val shape = RoundedCornerShape(22.dp)
-                Box(Modifier.fillMaxWidth().clip(shape).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)) {
+                Box(Modifier.align(Alignment.CenterHorizontally).shrunk(.8f).clip(shape).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)) {
                     AndroidView({ KeyboardView(it.applicationContext, NoActions) }, Modifier.fillMaxWidth()) { v -> v.setLook(Look(v.context, look.forDark(dark), dark)); v.setKeys(lang = Languages[look.language]) }
                 }
             }
@@ -264,7 +264,7 @@ private fun PackPreview(name: String, pack: org.json.JSONObject, close: () -> Un
 @Composable
 private fun Preview(p: Prefs, dark: Boolean?, version: Int) {
     val shape = RoundedCornerShape(24.dp)
-    Box(Modifier.padding(horizontal = 40.dp, vertical = 4.dp).widthIn(max = 480.dp).shrunk(.7f).clip(shape).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)) {
+    Box(Modifier.padding(horizontal = 40.dp, vertical = 4.dp).widthIn(max = 480.dp).shrunk(.8f).clip(shape).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)) {
         // The phone's own density, not the smaller one of this app: the preview looks like the real keyboard
         AndroidView({ KeyboardView(it.applicationContext, NoActions) }, Modifier.fillMaxWidth()) { v ->
             version.let { _ -> v.setLook(if (dark == null) Look.of(v.context, p) else Look(v.context, p, dark)); v.setKeys(lang = Languages[p.language], languageCount = p.languageList.size) }

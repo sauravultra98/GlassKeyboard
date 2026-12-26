@@ -164,7 +164,7 @@ class Prefs private constructor(context: Context, private val base: Prefs? = nul
     var emojiRow by bool("emoji_row", false)      // a row of emoji above the keys: the recent ones first
     var learn by bool("learn", true)
     var popup by bool("popup", true)
-    var spacePop by bool("space_pop", true)        // the space bar's logo pops up above it too
+    var spacePop by bool("space_pop", false)       // the space bar's logo pops up above it too; off, a tap only lights the key up
     var emojiSuggest by bool("emoji_suggest", true)   // an emoji for the word in the suggestion bar
     var vibrate by int("vibrate", 35)
     var sound by int("sound", 0)

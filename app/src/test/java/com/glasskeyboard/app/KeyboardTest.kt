@@ -260,6 +260,7 @@ class KeyboardTest {
     }
 
     @Test fun spaceBarPops() {
+        p.spacePop = true
         v.setLook(Look.of(c, p)); lay(v)
         val (x, y) = v.find("space")!!
         touch(MotionEvent.ACTION_DOWN, x, y)
