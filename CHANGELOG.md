@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.21.1
+
+- **Smaller settings app**: everything in it is 30% smaller, so more fits on the screen. The keyboard keeps its size
+
 ## v1.21.0
 
 - **Delete key**: its icon now sits in the middle of its plate
