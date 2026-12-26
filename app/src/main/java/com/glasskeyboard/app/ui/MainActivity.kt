@@ -341,6 +341,17 @@ private fun ThemePage(p: Prefs) {
     // The look being changed: the dark one, the light one, or whichever the phone shows
     val dark = if (p.isNight) true else if (p.split) false else Look.isDark(c, p)
     val photo = picturePicker(1600, false, { p.photoFile }) { p.photo = true; p.pitchBlack = false; p.touch() }
+    // One place for your own colour: it goes on the light and the dark look at once
+    Group("Accent") {
+        row {
+            val mine = if (p.colorSource == 2) p.accent else 0
+            ColourRow("Accent colour", mine, true, "Your own colour for shift, enter, the glows and this app, in light and dark. Automatic uses the theme's colour.", reset = if (mine != 0) ({ for (l in listOf(p.day, p.day.night)) { l.colorSource = 0; l.accentKeyColor = 0 } }) else null) { c ->
+                for (l in listOf(p.day, p.day.night)) {
+                    if (c == 0) l.colorSource = 0 else { l.colorSource = 2; l.accent = c; l.accentOnly = true; l.accentKeyColor = 0 }
+                }
+            }
+        }
+    }
     Group("Mode") {
         row { ChoiceRow(null, listOf(0 to "Follow phone", 1 to "Light", 2 to "Dark"), p.mode, reset = p.resetFor("mode")) { p.mode = it } }
         row { SwitchRow(null, "Pitch black in dark", "A fully black background, best on OLED screens", p.pitchBlack, reset = p.resetFor("pitchBlack")) { p.pitchBlack = it } }
@@ -414,7 +425,8 @@ private fun KeysPage(p: Prefs) {
         if (p.shape in listOf("rounded", "squircle", "leaf", "cut")) row { SliderRow("Roundness", p.roundness, reset = p.resetFor("roundness")) { p.roundness = it } }
         row { SwitchRow(null, "Round coloured keys", "Shift, delete, enter and the others fully round", p.roundAccent, reset = p.resetFor("roundAccent")) { p.roundAccent = it } }
         row { SliderRow("Space between keys", p.gap, reset = p.resetFor("gap")) { p.gap = it } }
-        row { SliderRow("Key width", p.keyWidth, 50..100, "Thinner keys; each still answers in its whole place", reset = p.resetFor("keyWidth")) { p.keyWidth = it } }
+        row { SliderRow("Key width", p.keyWidth, 50..130, "Below 100 thinner keys; above 100 they grow into the gaps", reset = p.resetFor("keyWidth")) { p.keyWidth = it } }
+        row { SliderRow("Key height", p.keyHeight, 50..100, "Shorter keys with more room between the rows", reset = p.resetFor("keyHeight")) { p.keyHeight = it } }
         row { ChoiceRow("Keyboard height", HEIGHTS, HEIGHTS.minByOrNull { kotlin.math.abs(it.first - p.height) }!!.first, reset = p.resetFor("height")) { p.height = it } }
         row { SliderRow("Fine height", p.height, 75..140, reset = p.resetFor("height")) { p.height = it } }
         row { SliderRow("Space under the keyboard", p.bottomSpace, 0..60, unit = " dp", reset = p.resetFor("bottomSpace")) { p.bottomSpace = it } }
@@ -425,9 +437,9 @@ private fun KeysPage(p: Prefs) {
             row { ChoiceRow("Glass in", WHEN, p.glassWhen, reset = p.resetFor("glassWhen")) { p.glassWhen = it } }
             row { SliderRow("Glass level", p.glass, hint = "How much of the background shows through", reset = p.resetFor("glass")) { p.glass = it } }
             row { SliderRow("Frost level", p.frost, hint = "How blurred and milky the glass is", reset = p.resetFor("frost")) { p.frost = it } }
-            row { SliderRow("Translucency", p.keyClear, hint = "How see-through the keys are: 100 lets the background through clear", reset = p.resetFor("keyClear")) { p.keyClear = it } }
             row { SliderRow("Liquid glass on keys", p.liquid, hint = "Clear lenses: what is behind bends at the edges, light on two corners", reset = p.resetFor("liquid")) { p.liquid = it } }
         }
+        row { SliderRow("Translucency", p.keyClear, hint = "How see-through the keys are, also with the glass off: 100 lets the background through clear, with a faint sheen", reset = p.resetFor("keyClear")) { p.keyClear = it } }
         row { SliderRow("Liquid glass on background", p.liquidBg, hint = "The keyboard as one sheet of glass: a bright top edge and a soft streak of light", reset = p.resetFor("liquidBg")) { p.liquidBg = it } }
         row { SliderRow("Shine", p.shine, hint = "Light along the edges", reset = p.resetFor("shine")) { p.shine = it } }
         row { SliderRow("Depth", p.depth, hint = "How thick and raised the glass looks", reset = p.resetFor("depth")) { p.depth = it } }
@@ -597,10 +609,11 @@ private fun LayoutPage(p: Prefs) {
         row { SliderRow("Hold time", p.holdMs, 180..700, "Before a held key shows its symbols", " ms", reset = p.resetFor("holdMs")) { p.holdMs = it } }
     }
     Group("Top bar") {
-        row { ChoiceRow("Look", listOf(0 to "Flat, like Gboard", 1 to "Glass bar"), p.barStyle, reset = p.resetFor("barStyle")) { p.barStyle = it } }
-        row { SliderRow("Icon size", p.barIconSize, 60..160, "The top bar's icons; their backgrounds grow with them", reset = p.resetFor("barIconSize")) { p.barIconSize = it } }
+        row { ChoiceRow("Bar background", listOf(0 to "Flat, like Gboard", 1 to "Glass", 2 to "Solid", 3 to "Theme tint", 4 to "Outline", 5 to "Colour fade"), p.barStyle, reset = p.resetFor("barStyle")) { p.barStyle = it } }
+        row { SliderRow("Middle icon size", p.barIconSize, 60..160, "The buttons between the ends; their backgrounds grow with them", reset = p.resetFor("barIconSize")) { p.barIconSize = it } }
+        row { SliderRow("Side icon size", p.barSideSize, 60..160, "The grid and the microphone at the ends", reset = p.resetFor("barSideSize")) { p.barSideSize = it } }
         row { ChoiceRow("Icon backgrounds", listOf(0 to "None", 1 to "Corners", 3 to "Centre", 2 to "All"), p.barButtons, "Corners: the grid and microphone; centre: the buttons between them", reset = p.resetFor("barButtons")) { p.barButtons = it } }
-        val styles = listOf(0 to "Glass", 1 to "Colour", 4 to "Tinted", 2 to "Outline", 3 to "Soft")
+        val styles = listOf(0 to "Glass", 1 to "Colour", 5 to "Gradient", 4 to "Tinted", 7 to "Neon", 6 to "Frosted white", 8 to "Like the keys", 2 to "Outline", 3 to "Soft")
         if (p.barButtons == 1 || p.barButtons == 2) row { ChoiceRow("Corner buttons", styles, p.barFill, "The grid and the microphone", reset = p.resetFor("barFill")) { p.barFill = it } }
         if (p.barButtons == 2 || p.barButtons == 3) row { ChoiceRow("Centre buttons", styles, p.barFillCentre, "The buttons between them", reset = p.resetFor("barFillCentre")) { p.barFillCentre = it } }
         row { Text("On the keyboard: hold a button in the bar to take it off, hold a tool in the grid to put it in the bar.", Modifier.padding(horizontal = 18.dp, vertical = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall) }

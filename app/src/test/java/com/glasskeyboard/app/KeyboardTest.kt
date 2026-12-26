@@ -392,6 +392,11 @@ class KeyboardTest {
         look("plumpy_labels", false) { icons = "plumpy" }
         look("plumpy_labels_dark", true) { icons = "plumpy" }
         look("key_width_70", false) { keyWidth = 70 }
+        look("key_width_130_height_80", false) { keyWidth = 130; keyHeight = 80 }
+        look("translucent_glass_off_dark", true) { glassOn = false; keyClear = 100; preset = "crimson" }
+        look("plumpy_crimson_dark", true) { applyPack(Packs.builtIn()[0].second); mode = 2 }
+        look("bar_solid_gradient_buttons", false) { barStyle = 2; barButtons = 2; barFill = 5; barFillCentre = 6 }
+        look("bar_fade_neon", true) { barStyle = 5; barButtons = 2; barFill = 7; barFillCentre = 8; barSideSize = 70; barIconSize = 130 }
         look("translucent_keys", false) { keyClear = 100 }
         look("translucent_keys_dark", true) { keyClear = 70 }
         look("coloured_keys_own", false) { accentKeyColor = 0xFF2E7D32.toInt(); accentKeyText = 0xFFFFEB3B.toInt() }
