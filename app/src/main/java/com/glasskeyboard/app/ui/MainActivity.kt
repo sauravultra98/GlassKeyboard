@@ -726,6 +726,7 @@ private fun PackList(p: Prefs) {
     var changed by remember { mutableIntStateOf(0) }
     val packs = remember(changed) { Packs.list(c) }
     var sending by remember { mutableStateOf<Packs.Pack?>(null) }
+    var naming by remember { mutableStateOf<Packs.Pack?>(null) }
     val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         val pk = sending ?: return@rememberLauncherForActivityResult
         if (uri != null) runCatching { c.contentResolver.openOutputStream(uri)!!.use { it.write(pk.file.readBytes()) } }
@@ -741,6 +742,16 @@ private fun PackList(p: Prefs) {
         Toast.makeText(c, "${saved.name} is in use", Toast.LENGTH_SHORT).show()
     }
     Column {
+        naming?.let { pk ->
+            var text by remember(pk) { mutableStateOf(pk.name) }
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { naming = null },
+                title = { Text("Rename theme pack") },
+                text = { OutlinedTextField(text, { text = it.take(40) }, singleLine = true, label = { Text("Name") }) },
+                confirmButton = { androidx.compose.material3.TextButton({ if (Packs.rename(pk, text)) changed++; naming = null }, enabled = text.isNotBlank()) { Text("Save") } },
+                dismissButton = { androidx.compose.material3.TextButton({ naming = null }) { Text("Cancel") } },
+            )
+        }
         LinkRow(Icons.Rounded.Save, "Save as a theme pack", "Your light and dark looks together. Pictures and your own font stay on this phone.") {
             val saved = Packs.save(c, p.packJson(Packs.nextName(c))); changed++
             Toast.makeText(c, "Saved as ${saved.name}", Toast.LENGTH_SHORT).show()
@@ -767,6 +778,7 @@ private fun PackList(p: Prefs) {
                 Text(pk.name, style = MaterialTheme.typography.bodyLarge)
                 Text("Tap to use for light and dark", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
+            IconButton({ naming = pk }) { Icon(Icons.Rounded.Edit, "Rename ${pk.name}") }
             IconButton({ sending = pk; create.launch(pk.name + ".json") }) { Icon(Icons.Rounded.Share, "Export ${pk.name}") }
             IconButton({ Packs.delete(pk); changed++ }) { Icon(Icons.Rounded.Delete, "Delete ${pk.name}") }
         }

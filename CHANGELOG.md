@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.14.1
+
+- **Rename theme packs**: tap the pencil next to a saved pack
+
 ## v1.14.0
 
 - **The glows go on under the space bar**: the keyboard's background now reaches the bottom of the screen, under the navigation bar
