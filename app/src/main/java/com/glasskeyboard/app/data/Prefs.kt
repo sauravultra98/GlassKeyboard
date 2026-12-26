@@ -45,6 +45,8 @@ class Prefs private constructor(context: Context, private val base: Prefs? = nul
     var glow by int("glow", 100)
     var glowSize by int("glow_size", 100)          // how far the soft colours spread
     var accentGlow by int("accent_glow", 0)        // a soft light of the theme colour around the coloured keys
+    var liquid by int("liquid", 0)                 // liquid glass on the keys: a clear lens with bright corners
+    var liquidBg by int("liquid_bg", 0)            // liquid glass on the keyboard's background: a sheet with a bright edge
     var photo by bool("photo", false)
     var photoDim by int("photo_dim", 20)
     var photoBlur by int("photo_blur", 0)
@@ -257,7 +259,7 @@ class Prefs private constructor(context: Context, private val base: Prefs? = nul
         /** Everything that makes up the look: reset, the dark look and theme packs work with these. */
         val LOOK = listOf("preset", "color_source", "accent", "accent_sat", "bar_buttons", "bar_fill", "bar_fill_centre", "tint", "accent_only", "monet_style", "monet_tint", "monet_level", "monet_accent", "pitch_black", "glow", "photo", "photo_dim", "photo_blur", "plain", "plain_light", "plain_dark", "key_dark", "key_black", "space_round", "key_light", "round_accent", "badge_style", "icon_size", "shape", "roundness", "glass_on", "glass_when", "depth_when", "black_keys", "glass", "frost",
                 "shine", "border", "border_color", "border_alpha", "border_style", "border_on", "shadow", "depth", "gap", "height", "key_color", "text_color", "special", "font", "font_size", "font_bold", "bottom_space",
-                "logo", "logo_text", "logo_color", "badge", "space_fill", "space_color", "icons", "bar_style", "glow_size", "accent_glow", "space_fit", "space_logo", "logo_size")
+                "logo", "logo_text", "logo_color", "badge", "space_fill", "space_color", "icons", "bar_style", "glow_size", "accent_glow", "space_fit", "space_logo", "logo_size", "liquid", "liquid_bg")
         private val LOOK_SET = LOOK.toHashSet()
 
         @Volatile private var it: Prefs? = null

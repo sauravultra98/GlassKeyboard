@@ -102,6 +102,9 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
 
     private val clear = p.glass / 100f
     private val milk = p.frost / 100f
+    /** Liquid glass: the keys turn into clear lenses, the background into a sheet of glass. */
+    private val liquid = p.liquid / 100f
+    private val liquidBg = p.liquidBg / 100f
     /** Pitch black keys: black, solid, no tint. Only their border shows where they are. */
     val blackKeys = black && p.blackKeys
     /** Keys that let nothing through: glass off, or black keys. */
@@ -113,7 +116,7 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
         else tint(ColorUtils.blendARGB(0xFFFBFFFF.toInt(), 0xFFC4CACD.toInt(), p.keyLight / 100f), .35f)
     /** Glass level: how much of the background shows through. */
     val keyFill: Int = if (opaque) ColorUtils.setAlphaComponent(keyBase, 255)
-        else ColorUtils.setAlphaComponent(keyBase, (255 * (if (black) 1f - clear * .6f else if (dark) 1f - clear * .92f else 1f - clear * .95f)).toInt())
+        else ColorUtils.setAlphaComponent(keyBase, (255 * (if (black) 1f - clear * .6f else if (dark) 1f - clear * .92f else 1f - clear * .95f) * (1f - .55f * liquid)).toInt())
     private val haze = ColorUtils.setAlphaComponent(Color.WHITE, (255 * milk * (if (dark) .055f else .16f)).toInt())
     val text = if (p.textColor != 0) p.textColor else if (dark) 0xFFE9E9E8.toInt() else 0xFF1D2629.toInt()
     val text2 = ColorUtils.setAlphaComponent(text, if (dark) 170 else 190)
@@ -158,6 +161,7 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
     private var sharp: Bitmap? = null
     private var frosted: Bitmap? = null
     private var frostShader: BitmapShader? = null
+    private var sharpShader: BitmapShader? = null
 
     private fun prepare(width: Int, height: Int) {
         if (width == w && height == h && sharp != null) return
@@ -184,6 +188,7 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
             }
         }
         sharp = b
+        sharpShader = BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).also { it.setLocalMatrix(Matrix().apply { setScale(s, s) }) }
         // What the keys show: the same picture, blurred by the frost level
         val f = Bitmap.createBitmap((width / 4).coerceAtLeast(1), (height / 4).coerceAtLeast(1), Bitmap.Config.ARGB_8888)
         Canvas(f).drawBitmap(b, null, RectF(0f, 0f, f.width.toFloat(), f.height.toFloat()), Paint(Paint.FILTER_BITMAP_FLAG))
@@ -207,6 +212,30 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
     fun drawBackground(c: Canvas, width: Int, height: Int) {
         prepare(width, height)
         c.drawBitmap(sharp!!, null, RectF(0f, 0f, width.toFloat(), height.toFloat()), Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG))
+        if (liquidBg > 0 && !black) sheet(c, width.toFloat(), height.toFloat())
+    }
+
+    /** The background as one sheet of liquid glass: a bright top edge, its thickness under it, light on the sides and a soft streak across. */
+    private fun sheet(c: Canvas, w: Float, h: Float) {
+        val l = liquidBg
+        val d = density
+        val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
+        val rim = if (dark) .42f else .95f
+        // The edge's thickness: light caught just under the top
+        p.shader = LinearGradient(0f, 0f, 0f, 22 * d, white(l * (if (dark) .14f else .40f)), white(0f), Shader.TileMode.CLAMP)
+        c.drawRect(0f, 0f, w, 22 * d, p)
+        // A streak of light across, like a curved sheet catching a window
+        p.shader = LinearGradient(0f, 0f, w, h, intArrayOf(white(0f), white(l * (if (dark) .07f else .16f)), white(0f), white(l * (if (dark) .04f else .10f)), white(0f)), floatArrayOf(0f, .3f, .46f, .6f, 1f), Shader.TileMode.CLAMP)
+        c.drawRect(0f, 0f, w, h, p)
+        // The sides bend the light
+        for (left in listOf(true, false)) {
+            val x0 = if (left) 0f else w; val x1 = if (left) 14 * d else w - 14 * d
+            p.shader = LinearGradient(x0, 0f, x1, 0f, white(l * (if (dark) .10f else .26f)), white(0f), Shader.TileMode.CLAMP)
+            c.drawRect(minOf(x0, x1), 0f, maxOf(x0, x1), h, p)
+        }
+        // A bright line along the top, fading at the ends
+        p.shader = LinearGradient(0f, 0f, w, 0f, intArrayOf(white(l * rim * .3f), white(l * rim), white(l * rim * .75f), white(l * rim), white(l * rim * .3f)), floatArrayOf(0f, .2f, .5f, .8f, 1f), Shader.TileMode.CLAMP)
+        c.drawRect(0f, 0f, w, 1.4f * d, p)
     }
 
     // ---- Glass ------------------------------------------------------------------------------------------------
@@ -240,6 +269,7 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
             fill.shader = null
             fill.color = haze
             c.drawPath(path, fill)
+            if (liquid > 0) lens(c, path, r)
         }
         fill.shader = null
         fill.color = color ?: keyFill
@@ -274,6 +304,7 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
             c.drawPath(path, line)
             c.restore()
         }
+        if (liquid > 0 && !(blackKeys && color == null)) specular(c, path, r, solid)
         if (borderW > 0 && edge) {
             val o = p.borderAlpha / 100f
             line.shader = null
@@ -308,6 +339,59 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
             c.drawPath(path, line)
             line.shader = null
         }
+    }
+
+    /** Liquid glass: what is behind the key, clear and a little magnified, bent more strongly near the rim. */
+    private fun lens(c: Canvas, path: Path, r: RectF) {
+        val s = sharpShader ?: return
+        val base = Matrix(); frostShader?.getLocalMatrix(base)
+        // Panels move the frost picture to line it up: the clear one moves the same way
+        val own = Matrix(); s.getLocalMatrix(own)
+        val moved = FloatArray(9).also { base.getValues(it) }
+        val keep = Matrix(own)
+        val m = Matrix(own)
+        val f = FloatArray(9).also { own.getValues(it) }
+        if (frostShader != null) m.postTranslate(moved[Matrix.MTRANS_X] - f[Matrix.MTRANS_X], moved[Matrix.MTRANS_Y] - f[Matrix.MTRANS_Y])
+        val zoom = 1f + .09f * liquid
+        m.postScale(zoom, zoom, r.centerX(), r.centerY())
+        c.save(); c.clipPath(path)
+        s.setLocalMatrix(m)
+        fill.shader = s; fill.color = Color.BLACK
+        fill.alpha = (255 * liquid * .85f).toInt().coerceIn(0, 255)
+        c.drawPath(path, fill)
+        // The rim: bent more, so the background seems to slide round the edge
+        val rim = Matrix(m); val more = 1f + .14f * liquid
+        rim.postScale(more, more, r.centerX(), r.centerY())
+        s.setLocalMatrix(rim)
+        line.shader = s; line.color = Color.BLACK
+        line.alpha = (255 * liquid * .9f).toInt().coerceIn(0, 255)
+        line.strokeWidth = minOf(r.width(), r.height()) * .30f
+        c.drawPath(path, line)
+        line.alpha = 255; line.shader = null
+        fill.alpha = 255; fill.shader = null
+        s.setLocalMatrix(keep)
+        c.restore()
+    }
+
+    /** Liquid glass: light caught on two corners (top left strongest), a soft bright inner rim. */
+    private fun specular(c: Canvas, path: Path, r: RectF, solid: Boolean) {
+        val l = liquid * (if (solid) .7f else 1f)
+        c.save(); c.clipPath(path)
+        line.shader = null
+        // Soft inner rim, a little light all round the inside of the edge
+        for (i in 1..3) {
+            line.strokeWidth = i * 3.2f * density
+            line.color = white(l * (if (dark) .05f else .10f) / i)
+            c.drawPath(path, line)
+        }
+        val a = l * (if (dark) .75f else 1f)
+        line.shader = android.graphics.SweepGradient(r.centerX(), r.centerY(),
+            intArrayOf(white(0f), white(a * .55f), white(0f), white(0f), white(a), white(0f), white(0f)),
+            floatArrayOf(0f, .125f, .23f, .52f, .625f, .73f, 1f))
+        line.strokeWidth = (1.5f + 1.5f * liquid) * density
+        c.drawPath(path, line)
+        line.shader = null
+        c.restore()
     }
 
     private fun white(a: Float) = ColorUtils.setAlphaComponent(Color.WHITE, (255 * a).toInt().coerceIn(0, 255))
