@@ -392,7 +392,7 @@ class KeyboardTest {
         look("plumpy_labels", false) { icons = "plumpy" }
         look("plumpy_labels_dark", true) { icons = "plumpy" }
         look("key_width_70", false) { keyWidth = 70 }
-        look("plates_circle_border", true) { applyPack(Packs.builtIn()[0].second); mode = 2; plates = "label,shift,delete,enter,emoji"; plateShape = 2; plateBorder = true; plateAlpha = 40 }
+        look("plates_circle_border", true) { applyPack(Packs.builtIn()[0].second); mode = 2; night.apply { plates = "label,shift,delete,enter,emoji"; plateShape = 2; plateBorder = true; plateAlpha = 40 } }
         look("plates_square", false) { plates = "label,shift,delete,enter"; plateShape = 1 }
         look("key_width_130_height_80", false) { keyWidth = 130; keyHeight = 80 }
         look("translucent_glass_off_dark", true) { glassOn = false; keyClear = 100; preset = "crimson" }

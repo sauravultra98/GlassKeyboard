@@ -375,10 +375,13 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
 
     /** The soft plate behind a key's icon or label: rounded, square or round, maybe with a fine border. Set off a little in Plumpy. */
     private fun plate(c: Canvas, r: RectF, w0: Float, h0: Float, color: Int, icon: Boolean) {
-        var w = if (icon) w0 + 12 * u else w0
-        var h = if (icon) h0 + 12 * u else h0
+        var w = if (icon) w0 + 9 * u else w0
+        var h = if (icon) h0 + 9 * u else h0
         if (p.plateShape == 2) { val d = maxOf(w, h); w = d; h = d }
-        w = minOf(w, r.width() - 6 * u); h = minOf(h, r.height() - 6 * u)
+        // Well inside the key: at most 70% of its height
+        val most = r.height() * .7f
+        if (h > most) { if (p.plateShape == 2) w = most; h = most }
+        w = minOf(w, r.width() - 14 * u)
         val b = RectF(r.centerX() - w / 2, r.centerY() - h / 2, r.centerX() + w / 2, r.centerY() + h / 2)
         if (p.icons == "plumpy") b.offset(1.6f * u, 1.6f * u)
         val rad = when (p.plateShape) { 1 -> 3 * u; 2 -> minOf(w, h) / 2; else -> minOf(w, h) * .38f }
