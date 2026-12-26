@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.13.1
+
+- **Crimson glass closer to its picture**: thin soft keys with almost no raised edge and a fine bright outline, clearer light glass with regular letters, lighter see-through dark keys with bold letters, soft grey circles in the top bar. Tap the pack again to get the new look
+
 ## v1.13.0
 
 - **Crimson glass**: a new theme pack with bright white glass and soft pastel light in light mode, dark glass over a red glow in dark mode, red keys, a glass top bar and the G on a round plate (Theme → Theme packs). Its colours are also a new preset, Crimson
