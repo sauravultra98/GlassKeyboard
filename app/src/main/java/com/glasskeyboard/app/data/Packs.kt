@@ -53,7 +53,7 @@ object Packs {
             "preset" to "scrimson", "color_source" to "i0", "icons" to "splumpy", "logo" to "sgoogle", "badge" to "btrue", "badge_style" to "i0",
             "bar_style" to "i1", "bar_buttons" to "i2", "bar_fill" to "i1", "bar_fill_centre" to "i3", "shape" to "srounded",
             // Thin soft glass: almost no raised edge, a light shadow, a fine bright outline
-            "roundness" to "i40", "glass_on" to "btrue", "shine" to "i55", "depth" to "i12", "shadow" to "i28", "border" to "i18", "border_style" to "i0", "space_fill" to "i0", "special" to "i0", "accent_glow" to "i45",
+            "roundness" to "i40", "glass_on" to "btrue", "shine" to "i55", "depth" to "i12", "shadow" to "i28", "border" to "i18", "border_style" to "i0", "space_fill" to "i0", "special" to "i0", "accent_glow" to "i45", "liquid" to "i60", "liquid_bg" to "i50",
         )
         fun look(vararg extra: Pair<String, String>) = JSONObject().apply { (common + extra).forEach { (k, v) -> put(k, v) } }
         return JSONObject().apply {

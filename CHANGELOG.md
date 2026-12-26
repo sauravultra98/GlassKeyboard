@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.16.0
+
+- **Liquid glass**: two new sliders in Theme → Glass. **Liquid glass on keys** turns keys into clear lenses: what is behind them is a little magnified and bends at the edges, with light caught on two corners. **Liquid glass on background** makes the keyboard one sheet of glass, with a bright top edge, light on the sides and a soft streak across. Each can be set apart for the light and the dark look
+- **Crimson glass** uses liquid glass now: tap the pack again to get it
+
 ## v1.15.0
 
 - **Suggestions in every app**: also where the app asks the keyboard for none, like many chats, browsers and search boxes. Search boxes get words but space does not change what you typed (Typing → Suggestions in every app)

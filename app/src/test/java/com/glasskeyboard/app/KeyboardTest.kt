@@ -209,6 +209,19 @@ class KeyboardTest {
         touch(MotionEvent.ACTION_UP, pts.last().first, pts.last().second)
     }
 
+    @Test fun liquidGlassPictures() {
+        for (dark in listOf(false, true)) for ((name, keys, back) in listOf(Triple("half", 50, 50), Triple("full", 100, 100))) {
+            p.sp.edit().clear().commit()
+            p.mode = if (dark) 2 else 1
+            p.liquid = keys; p.liquidBg = back
+            v.setLook(Look.of(c, p)); lay(v)
+            shot("look_liquid_${name}_" + if (dark) "dark" else "light")
+        }
+        p.sp.edit().clear().commit()
+        p.applyPack(Packs.builtIn()[0].second)
+        for (dark in listOf(false, true)) { p.mode = if (dark) 2 else 1; v.setLook(Look.of(c, p)); lay(v); shot("look_liquid_crimson_" + if (dark) "dark" else "light") }
+    }
+
     @Test fun thickSwipeTrailPicture() {
         p.trailWidth = 200
         v.setLook(Look.of(c, p)); lay(v)

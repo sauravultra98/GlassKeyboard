@@ -378,7 +378,9 @@ private fun KeysPage(p: Prefs) {
             row { ChoiceRow("Glass in", WHEN, p.glassWhen, reset = p.resetFor("glassWhen")) { p.glassWhen = it } }
             row { SliderRow("Glass level", p.glass, hint = "How much of the background shows through", reset = p.resetFor("glass")) { p.glass = it } }
             row { SliderRow("Frost level", p.frost, hint = "How blurred and milky the glass is", reset = p.resetFor("frost")) { p.frost = it } }
+            row { SliderRow("Liquid glass on keys", p.liquid, hint = "Clear lenses: what is behind bends at the edges, light on two corners", reset = p.resetFor("liquid")) { p.liquid = it } }
         }
+        row { SliderRow("Liquid glass on background", p.liquidBg, hint = "The keyboard as one sheet of glass: a bright top edge and a soft streak of light", reset = p.resetFor("liquidBg")) { p.liquidBg = it } }
         row { SliderRow("Shine", p.shine, hint = "Light along the edges", reset = p.resetFor("shine")) { p.shine = it } }
         row { SliderRow("Depth", p.depth, hint = "How thick and raised the glass looks", reset = p.resetFor("depth")) { p.depth = it } }
         if (p.depth > 0) row { ChoiceRow("3D in", WHEN, p.depthWhen, reset = p.resetFor("depthWhen")) { p.depthWhen = it } }
