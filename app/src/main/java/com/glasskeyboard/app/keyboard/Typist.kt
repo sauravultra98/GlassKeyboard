@@ -40,6 +40,8 @@ class Typist(
     var swipeable = false; private set
     var secret = false; private set
     private var learning = true
+    private var searchBox = false
+    private val correcting get() = prefs.autoCorrect && !searchBox
     private var inputType = 0
 
     private val composing = StringBuilder()
@@ -69,8 +71,11 @@ class Typist(
         secret = (text && (v == InputType.TYPE_TEXT_VARIATION_PASSWORD || v == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD || v == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD)) ||
             (cls == InputType.TYPE_CLASS_NUMBER && v == InputType.TYPE_NUMBER_VARIATION_PASSWORD)
         val address = text && (v == InputType.TYPE_TEXT_VARIATION_URI || v == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS || v == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS)
-        predictive = text && !secret && !address && prefs.suggestions &&
-            (inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS == 0) && (inputType and InputType.TYPE_TEXT_FLAG_AUTO_COMPLETE == 0)
+        // Many apps (chats, browsers, search boxes) ask for no suggestions only to hide the red underline; Gboard shows them anyway
+        val asked = (inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS != 0) || (inputType and InputType.TYPE_TEXT_FLAG_AUTO_COMPLETE != 0)
+        predictive = text && !secret && !address && prefs.suggestions && (!asked || prefs.suggestEverywhere)
+        // Search boxes with their own list: words are offered, but space does not change them
+        searchBox = (inputType and InputType.TYPE_TEXT_FLAG_AUTO_COMPLETE != 0) || v == InputType.TYPE_TEXT_VARIATION_FILTER
         swipeable = text && !secret && !address
         learning = prefs.learn && !secret && !address && (info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING == 0)
         cursor = info.initialSelEnd
@@ -130,7 +135,7 @@ class Typist(
         } else {
             val ends = s in ENDS
             // After a swiped word, a letter starts a new word (in fields without suggestions letters are not composed)
-            if (composing.isNotEmpty()) finish((ends || s == ")") && prefs.autoCorrect && !swiped, if (swiped && s.isNotEmpty() && s.all { lang.isWordChar(it) }) " " else "")
+            if (composing.isNotEmpty()) finish((ends || s == ")") && correcting && !swiped, if (swiped && s.isNotEmpty() && s.all { lang.isWordChar(it) }) " " else "")
             else if ((ends || s == ")") && autoSpace && before(1) == " ") {
                 // The space a tapped word brought moves behind the comma
                 cut(ic, 1)
@@ -168,7 +173,7 @@ class Typist(
             }
         }
         undo = null
-        if (composing.isNotEmpty()) finish(prefs.autoCorrect && !swiped, " ") else put(" ", false)
+        if (composing.isNotEmpty()) finish(correcting && !swiped, " ") else put(" ", false)
         autoSpace = false
         lastSpace = now
         after()
@@ -257,7 +262,7 @@ class Typist(
         val words = s.swipe(xs, ys, if (composing.isNotEmpty()) composing.toString() else prev, learning)
         if (words.isEmpty()) return false
         batch {
-            if (composing.isNotEmpty()) finish(!swiped && prefs.autoCorrect, " ")
+            if (composing.isNotEmpty()) finish(!swiped && correcting, " ")
             else before(1).let { b -> if (b.isNotEmpty() && (b[0].isLetterOrDigit() || lang.isWordChar(b[0]) || b in ENDS || b == ")")) put(" ", false) }
             undo = null; autoSpace = false
             val c = when { !lang.cased || shift == 0 -> Caps.NONE; shift == 2 -> Caps.ALL; else -> Caps.FIRST }
@@ -507,7 +512,7 @@ class Typist(
         val up = typed.isEmpty() && shift == 1 && lang.cased
         val l = lang
         background.execute {
-            var r = if (quiet) Suggestions("", emptyList()) else s.suggest(typed, p, prefs.autoCorrect, learning)
+            var r = if (quiet) Suggestions("", emptyList()) else s.suggest(typed, p, correcting, learning)
             // An emoji for the word, in the last place of the bar
             if (prefs.emojiSuggest && typed.length >= 3) runCatching { emojiFor(r.auto ?: typed) }.getOrNull()?.let { e -> r = Suggestions(r.typed, r.words.take(2) + e, r.auto) }
             // Next words at the start of a sentence get their capital

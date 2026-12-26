@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.15.0
+
+- **Suggestions in every app**: also where the app asks the keyboard for none, like many chats, browsers and search boxes. Search boxes get words but space does not change what you typed (Typing → Suggestions in every app)
+- **Thicker swipe trail**, like Gboard, with smooth round bends and a **Trail thickness** slider (Typing → Glide typing)
+- **Screenshots in the clipboard**: your recent screenshots show at the top of the clipboard, ready to send with one tap. Copied pictures are kept too. Apps that take no pictures from keyboards get the picture on the clipboard to paste (Clipboard → Show recent screenshots, asks for access to photos once)
+- **Copied text and codes in the bar**: what you just copied shows above the keys for a minute and a half, tap it to paste. A one-time code (OTP) copied from a message shows on its own, without the rest of the message
+- **Saved passwords in the bar**: sign-ins from your password app (Google, Bitwarden, 1Password and others) show above the keys, like in Gboard. Android 11 and newer (Typing → Passwords in the bar)
+
 ## v1.14.1
 
 - **Rename theme packs**: tap the pencil next to a saved pack

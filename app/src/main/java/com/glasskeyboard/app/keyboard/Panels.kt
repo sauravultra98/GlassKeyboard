@@ -34,6 +34,7 @@ import androidx.core.graphics.ColorUtils
 import com.glasskeyboard.app.data.Clip
 import com.glasskeyboard.app.data.ClipStore
 import com.glasskeyboard.app.data.Prefs
+import com.glasskeyboard.app.data.Shots
 import com.glasskeyboard.app.data.StickerStore
 import com.glasskeyboard.app.engine.Languages
 import java.io.File
@@ -329,13 +330,26 @@ class Panels(private val context: Context, private val look: Look, private val h
         val clips = store.list()
         val clear = iconButton("trash", "Delete all that are not pinned", 18f, look.text2) { store.clear(); host.reopen() }
         if (!p.clipboard) return empty("Clipboard history is off", "Turn on") { p.clipboard = true; host.reopen() }
-        if (clips.isEmpty()) return empty("What you copy shows up here", null) {}
+        // Like Gboard: the screenshots just taken come first
+        val askShots = p.clipShots && !Shots.allowed(context)
+        val shots = if (p.clipShots && !askShots) Shots.recent(context, p.clipHours) else emptyList()
+        if (clips.isEmpty() && shots.isEmpty() && !askShots) return empty("What you copy shows up here, and your screenshots too", null) {}
         val columns = if (context.resources.configuration.screenWidthDp > 560) 3 else 2
         val sides = List(columns) { column() }
         clips.forEachIndexed { i, c -> sides[i % columns].addView(clip(store, c), LinearLayout.LayoutParams(match, wrap).apply { bottomMargin = dp(7f) }) }
-        val body = row().apply {
-            gravity = Gravity.TOP
-            sides.forEachIndexed { i, s -> addView(s, LinearLayout.LayoutParams(0, wrap, 1f).apply { if (i > 0) marginStart = dp(7f) }) }
+        val body = column().apply {
+            if (shots.isNotEmpty()) addView(shotRow(shots), LinearLayout.LayoutParams(match, dp(92f)).apply { bottomMargin = dp(7f) })
+            if (askShots) addView(card(row().apply {
+                setPadding(dp(14f), dp(8f), dp(14f), dp(8f))
+                addView(text("See your recent screenshots here", 13.5f), LinearLayout.LayoutParams(0, wrap, 1f))
+                addView(text("Allow", 13.5f, look.accentOnGlass).apply { typeface = android.graphics.Typeface.create(look.font, android.graphics.Typeface.BOLD) })
+                tap(this) { host.act("allow_shots") }
+            }), LinearLayout.LayoutParams(match, dp(48f)).apply { bottomMargin = dp(7f) })
+            if (clips.isEmpty()) addView(text("What you copy shows up here", 13.5f, look.text2).apply { gravity = Gravity.CENTER; setPadding(0, dp(14f), 0, 0) }, LinearLayout.LayoutParams(match, wrap))
+            addView(row().apply {
+                gravity = Gravity.TOP
+                sides.forEachIndexed { i, s -> addView(s, LinearLayout.LayoutParams(0, wrap, 1f).apply { if (i > 0) marginStart = dp(7f) }) }
+            }, LinearLayout.LayoutParams(match, wrap))
         }
         return column().apply {
             addView(head("Tap to paste", clear))
@@ -343,15 +357,45 @@ class Panels(private val context: Context, private val look: Look, private val h
         }
     }
 
+    /** Recent screenshots in a line that scrolls sideways; a tap sends one. */
+    private fun shotRow(shots: List<android.net.Uri>): View {
+        val line = row()
+        shots.forEach { uri ->
+            val v = ImageView(context).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                clipToOutline = true
+                background = GradientDrawable().apply { cornerRadius = dp(14f).toFloat(); setColor(look.card) }
+                foreground = ripple(dp(14f).toFloat())
+                contentDescription = "Screenshot"
+                tap(this) { Shots.copy(context, uri)?.let { host.sendImage(it) } }
+            }
+            line.addView(v, LinearLayout.LayoutParams(dp(62f), match).apply { marginEnd = dp(7f) })
+            // Small pictures are read in the background, so the panel opens at once
+            LOADER.execute { val b = Shots.thumb(context, uri, dp(140f)); if (b != null) v.post { v.setImageBitmap(b) } }
+        }
+        return HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false; addView(line, ViewGroup.LayoutParams(wrap, match)) }
+    }
+
     private fun clip(store: ClipStore, c: Clip) = card(row().apply {
         setPadding(dp(12f), dp(4f), dp(2f), dp(4f))
         minimumHeight = dp(52f)
+        val img = c.image
+        if (img != null) {
+            setPadding(dp(4f), dp(4f), dp(2f), dp(4f))
+            addView(ImageView(context).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                clipToOutline = true
+                background = GradientDrawable().apply { cornerRadius = dp(12f).toFloat(); setColor(look.card) }
+                contentDescription = "Copied picture"
+                setImageBitmap(thumb(File(img)))
+            }, LinearLayout.LayoutParams(0, dp(96f), 1f))
+        } else
         addView(text(c.text.trim().take(300), 13.5f).apply { maxLines = 3; ellipsize = TextUtils.TruncateAt.END; setLineSpacing(0f, 1.1f) }, LinearLayout.LayoutParams(0, wrap, 1f))
         addView(column().apply {
             addView(iconButton("pin", if (c.pinned) "Unpin" else "Pin", 15f, if (c.pinned) look.accentOnGlass else look.text2) { store.pin(c); host.reopen() }, LinearLayout.LayoutParams(dp(34f), dp(30f)))
             addView(iconButton("close", "Delete", 14f, look.text2) { store.remove(c); host.reopen() }, LinearLayout.LayoutParams(dp(34f), dp(30f)))
         })
-        tap(this) { host.insert(c.text) }
+        tap(this) { if (img != null) host.sendImage(File(img)) else host.insert(c.text) }
     })
 
     private fun empty(message: String, button: String?, f: () -> Unit) = column().apply {
@@ -480,6 +524,7 @@ class Panels(private val context: Context, private val look: Look, private val h
     }
 
     companion object {
+        private val LOADER = java.util.concurrent.Executors.newSingleThreadExecutor()
         fun remember(p: Prefs, e: String) {
             val l = listOf(e) + p.recentEmoji.split(' ').filter { it.isNotEmpty() && it != e }
             // Straight to storage: it must not redraw the keyboard

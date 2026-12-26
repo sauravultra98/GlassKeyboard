@@ -118,6 +118,7 @@ class Prefs private constructor(context: Context, private val base: Prefs? = nul
 
     // Typing
     var suggestions by bool("suggestions", true)
+    var suggestEverywhere by bool("suggest_everywhere", true)  // also where the app asks for none (many chats and search boxes)
     var autoCorrect by bool("autocorrect", true)
     var autoCaps by bool("autocaps", true)
     var doubleSpace by bool("double_space", true)
@@ -127,6 +128,7 @@ class Prefs private constructor(context: Context, private val base: Prefs? = nul
     var deleteSwipe by bool("delete_swipe", true) // slide left from delete to delete words
     var swipe by bool("swipe", true)
     var trail by bool("trail", true)
+    var trailWidth by int("trail_width", 100)     // how thick the swipe line is, in %
     var learn by bool("learn", true)
     var popup by bool("popup", true)
     var emojiSuggest by bool("emoji_suggest", true)   // an emoji for the word in the suggestion bar
@@ -137,6 +139,9 @@ class Prefs private constructor(context: Context, private val base: Prefs? = nul
     // Clipboard
     var clipboard by bool("clipboard", true)
     var clipHours by int("clip_hours", 24)
+    var clipChip by bool("clip_chip", true)       // what was just copied shows in the bar; a code from a message shows on its own
+    var clipShots by bool("clip_shots", true)     // recent screenshots in the clipboard panel
+    var autofill by bool("autofill", true)        // saved passwords and sign-ins from the password app, in the bar
     var skinTone by int("skin_tone", 0)
     var recentEmoji by string("recent_emoji", "")
 

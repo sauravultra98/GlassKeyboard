@@ -1,5 +1,7 @@
 package com.glasskeyboard.app.keyboard
 
+import android.annotation.SuppressLint
+import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
@@ -7,20 +9,36 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.inputmethodservice.InputMethodService
 import android.media.AudioManager
+import android.graphics.drawable.Icon
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.text.InputType
 import android.util.Log
+import android.util.Size
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InlineSuggestionsRequest
+import android.view.inputmethod.InlineSuggestionsResponse
 import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
+import android.widget.inline.InlinePresentationSpec
+import androidx.annotation.RequiresApi
+import androidx.autofill.inline.UiVersions
+import androidx.autofill.inline.common.ImageViewStyle
+import androidx.autofill.inline.common.TextViewStyle
+import androidx.autofill.inline.common.ViewStyle
+import androidx.autofill.inline.v1.InlineSuggestionUi
+import androidx.core.graphics.ColorUtils
 import android.widget.Toast
 import androidx.core.content.FileProvider
 import androidx.core.view.inputmethod.EditorInfoCompat
@@ -32,6 +50,7 @@ import com.glasskeyboard.app.data.Prefs
 import com.glasskeyboard.app.data.StickerStore
 import com.glasskeyboard.app.engine.Dictionary
 import com.glasskeyboard.app.engine.Languages
+import com.glasskeyboard.app.engine.Otp
 import com.glasskeyboard.app.engine.Suggester
 import com.glasskeyboard.app.engine.UserWords
 import com.glasskeyboard.app.ui.Learned
@@ -113,6 +132,7 @@ class GlassKeyboardService : InputMethodService(), Actions, PanelHost {
         v.onKeyMap = { typist.suggester?.keys = it }
         view = v
         panel = null
+        inline = null
         val f = FrameLayout(this)
         f.addView(v, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
         // Newer Android draws the keyboard behind the navigation bar
@@ -164,6 +184,8 @@ class GlassKeyboardService : InputMethodService(), Actions, PanelHost {
         v.setKeys(lang = typist.lang, shift = typist.shift)
         v.canSwipe = typist.swipeable && search == null
         v.hidden = typist.secret
+        v.chip = chip?.takeIf { search == null }?.let(::shortChip)
+        v.covered = inline != null
         val q = search
         if (q != null) v.setBar(if (q.isEmpty()) recent() else Emoji.search(this, q.toString(), 6), false, q.toString(), hasUpdate())
         else typist.suggestions.let { v.setBar(it.words, it.auto != null, null, hasUpdate()) }
@@ -198,6 +220,7 @@ class GlassKeyboardService : InputMethodService(), Actions, PanelHost {
     override fun onFinishInputView(finishing: Boolean) {
         super.onFinishInputView(finishing)
         shown = false
+        hideInline()
         view?.stopResize()
         search = null
         typist.end()
@@ -269,11 +292,21 @@ class GlassKeyboardService : InputMethodService(), Actions, PanelHost {
         val i = info ?: return
         val ic = currentInputConnection ?: return
         val mime = StickerStore.mime(f)
-        if (EditorInfoCompat.getContentMimeTypes(i).none { ClipDescription.compareMimeTypes(mime, it) }) { say("This app does not take pictures from the keyboard"); return }
         val uri = FileProvider.getUriForFile(this, "$packageName.files", f)
-        val c = InputContentInfoCompat(uri, ClipDescription(if (mime == "image/gif") "GIF" else "Sticker", arrayOf(mime)), null)
-        if (!InputConnectionCompat.commitContent(ic, i, c, InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null)) say("This app did not take the picture")
+        // Apps that take no pictures from keyboards still paste them: the picture goes on the clipboard
+        if (EditorInfoCompat.getContentMimeTypes(i).none { ClipDescription.compareMimeTypes(mime, it) }) { copyPicture(uri, mime); return }
+        val c = InputContentInfoCompat(uri, ClipDescription(if (mime == "image/gif") "GIF" else "Picture", arrayOf(mime)), null)
+        if (!InputConnectionCompat.commitContent(ic, i, c, InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null)) copyPicture(uri, mime)
     }
+
+    private fun copyPicture(uri: android.net.Uri, mime: String) {
+        runCatching {
+            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData("Picture", arrayOf(mime), ClipData.Item(uri)))
+            say("Picture copied: hold the text box and tap Paste")
+        }.onFailure { say("This app does not take pictures") }
+    }
+
+    companion object { const val CHIP_MS = 90_000L }
 
     private fun say(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
 
@@ -291,11 +324,13 @@ class GlassKeyboardService : InputMethodService(), Actions, PanelHost {
     // ---- Keys -------------------------------------------------------------------------------------------------
 
     override fun type(s: String) {
+        typed()
         search?.let { q -> if (s != "\n") q.append(s.lowercase()); sync(); return }
         typist.type(s)
         if (view?.page == "sym" && s == "'") view?.setKeys(page = "abc")
     }
     override fun space() {
+        typed()
         search?.let { it.append(' '); sync(); return }
         typist.space()
         if (view?.page?.startsWith("sym") == true) view?.setKeys(page = "abc")
@@ -306,7 +341,7 @@ class GlassKeyboardService : InputMethodService(), Actions, PanelHost {
     override fun shift() = typist.tapShift()
     override fun lockShift() = typist.lockShift()
     override fun arrow(d: Int) = typist.arrow(d)
-    override fun swipe(xs: FloatArray, ys: FloatArray) { typist.swipe(xs, ys) }
+    override fun swipe(xs: FloatArray, ys: FloatArray) { typed(); typist.swipe(xs, ys) }
     override fun preview(xs: FloatArray, ys: FloatArray) = typist.preview(xs, ys)
     override fun pick(i: Int) {
         val q = search ?: return typist.pick(i)
@@ -324,6 +359,8 @@ class GlassKeyboardService : InputMethodService(), Actions, PanelHost {
             "abc" -> { val num = panel != null && view?.page == "num"; close(); if (!num) view?.setKeys(page = "abc"); sync() }
             "sym", "sym2" -> view?.setKeys(page = name)
             "tools" -> Unit
+            "chip" -> chip?.let { s -> chip = null; main.removeCallbacks(chipGone); typed(); typist.insert(s); sync() }
+            "allow_shots" -> app("shots")
             "grid", "clip", "sticker", "gif", "palette", "edit", "languages", "emoji" -> if (panel != null && panelName == name) { close(); sync() } else open(name)
             "search" -> { close(); search = StringBuilder(); view?.setKeys(page = "abc"); sync() }
             "search_close" -> { search = null; open("emoji") }
@@ -401,18 +438,118 @@ class GlassKeyboardService : InputMethodService(), Actions, PanelHost {
 
     private var lastClip = 0L
     private fun saveClip() {
-        if (!prefs.clipboard) return
+        if (!prefs.clipboard && !prefs.clipChip) return
         runCatching {
             val c = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             val d = c.primaryClipDescription ?: return
-            if (Build.VERSION.SDK_INT >= 26 && d.timestamp == lastClip) return
+            if (d.timestamp == lastClip) return
             lastClip = d.timestamp
             // Password managers mark what they copy
             if (d.extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true) return
-            if (!d.hasMimeType("text/*")) return
-            val t = c.primaryClip?.getItemAt(0)?.text?.toString() ?: return
-            ClipStore.get(this).add(t)
+            val item = c.primaryClip?.getItemAt(0) ?: return
+            val uri = item.uri
+            // A copied picture (not the keyboard's own): kept in the history too
+            if (uri != null && d.hasMimeType("image/*")) {
+                if (uri.authority == "$packageName.files" || !prefs.clipboard) return
+                worker.execute { ClipStore.get(this).addImage(this, uri); main.post { if (panelName == "clip") reopen() } }
+                return
+            }
+            val t = item.text?.toString() ?: item.coerceToText(this)?.toString() ?: return
+            if (t.isBlank()) return
+            if (prefs.clipboard) ClipStore.get(this).add(t)
+            // Only what was copied just now goes in the bar, not something from long ago
+            if (prefs.clipChip && System.currentTimeMillis() - d.timestamp < CHIP_MS) offer(t)
             if (panelName == "clip") main.post { reopen() }
         }
+    }
+
+    // ---- What was just copied, in the bar ---------------------------------------------------------------------
+
+    private var chip: String? = null
+    private val chipGone = Runnable { chip = null; sync() }
+
+    /** Like Gboard: a code from a message goes in the bar on its own, anything else as it is. */
+    private fun offer(t: String) {
+        chip = Otp.find(t) ?: t.trim().takeIf { it.length <= 5000 } ?: return
+        main.removeCallbacks(chipGone)
+        main.postDelayed(chipGone, CHIP_MS)
+        main.post { sync() }
+    }
+
+    private fun shortChip(s: String) = s.replace(Regex("\\s+"), " ").let { if (it.length > 32) it.take(30).trimEnd() + "…" else it }
+
+    // ---- Saved passwords, from the phone's password app (Android 11 and newer) ----------------------------------
+
+    private var inline: View? = null
+
+    private fun typed() { if (inline != null) { hideInline(); sync() } }
+
+    private fun hideInline() {
+        inline?.let { root?.removeView(it) }
+        inline = null
+        view?.covered = false
+    }
+
+    @RequiresApi(30)
+    override fun onCreateInlineSuggestionsRequest(uiExtras: Bundle): InlineSuggestionsRequest? {
+        if (!prefs.autofill) return null
+        val v = view ?: return null
+        val look = v.look
+        val d = resources.displayMetrics.density
+        fun px(x: Float) = (x * d).toInt()
+        val bar = v.barMiddle()
+        val h = (if (bar.height() > 0) bar.height() else px(46f)) - px(12f)
+        val back = Icon.createWithResource(this, com.glasskeyboard.app.R.drawable.autofill_chip).setTint(ColorUtils.compositeColors(ColorUtils.setAlphaComponent(look.accent, if (look.dark) 70 else 46), look.bottom))
+        val chipStyle = ViewStyle.Builder().setBackground(back).setPadding(px(12f), 0, px(12f), 0).build()
+        val style = InlineSuggestionUi.newStyleBuilder()
+            .setSingleIconChipStyle(ViewStyle.Builder().setBackground(back).setPadding(px(8f), 0, px(8f), 0).build())
+            .setChipStyle(chipStyle)
+            .setStartIconStyle(ImageViewStyle.Builder().setLayoutMargin(0, 0, px(6f), 0).build())
+            .setTitleStyle(TextViewStyle.Builder().setLayoutMargin(px(2f), 0, px(2f), 0).setTextColor(look.text).setTextSize(15f).build())
+            .setSubtitleStyle(TextViewStyle.Builder().setLayoutMargin(px(4f), 0, px(2f), 0).setTextColor(look.text2).setTextSize(13f).build())
+            .setEndIconStyle(ImageViewStyle.Builder().setLayoutMargin(px(4f), 0, 0, 0).build())
+            .build()
+        val styles = UiVersions.newStylesBuilder().addStyle(style).build()
+        val wide = if (bar.width() > 0) bar.width() else resources.displayMetrics.widthPixels
+        val spec = InlinePresentationSpec.Builder(Size(px(48f), h), Size(wide, h)).setStyle(styles).build()
+        return InlineSuggestionsRequest.Builder(listOf(spec)).setMaxSuggestionCount(6).build()
+    }
+
+    @RequiresApi(30)
+    override fun onInlineSuggestionsResponse(response: InlineSuggestionsResponse): Boolean {
+        val list = response.inlineSuggestions
+        if (list.isEmpty() || !prefs.autofill) { hideInline(); sync(); return true }
+        // Pinned ones (the password app's own button) go first, the others after
+        val order = list.sortedByDescending { it.info.isPinned }
+        val made = arrayOfNulls<View>(order.size)
+        var left = order.size
+        fun done() { if (--left == 0) showInline(made.filterNotNull()) }
+        order.forEachIndexed { i, s ->
+            runCatching { s.inflate(this, Size(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT), mainExecutor) { v -> made[i] = v; done() } }
+                .onFailure { done() }
+        }
+        return true
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun showInline(views: List<View>) {
+        hideInline()
+        val v = view ?: return
+        val f = root ?: return
+        if (views.isEmpty() || !shown) { sync(); return }
+        val d = resources.displayMetrics.density
+        val bar = v.barMiddle()
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL; setPadding((4 * d).toInt(), 0, (4 * d).toInt(), 0) }
+        views.forEach { row.addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = (6 * d).toInt() }) }
+        val strip = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            // Taps between the chips stay here: the bar under them is empty
+            isClickable = true
+            addView(row, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        }
+        val h = if (bar.height() > 0) bar.height() else (46 * d).toInt()
+        f.addView(strip, FrameLayout.LayoutParams(if (bar.width() > 0) bar.width() else ViewGroup.LayoutParams.MATCH_PARENT, h).apply { leftMargin = bar.left; topMargin = bar.top })
+        inline = strip
+        sync()
     }
 }

@@ -1,0 +1,60 @@
+package com.glasskeyboard.app.data
+
+import android.Manifest
+import android.content.ContentUris
+import android.content.Context
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
+import android.util.Size
+import java.io.File
+
+/** The phone's recent screenshots, for the clipboard panel. Read only when the user allowed it. */
+object Shots {
+    fun permissions(): Array<String> = when {
+        Build.VERSION.SDK_INT >= 34 -> arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+        Build.VERSION.SDK_INT >= 33 -> arrayOf(Manifest.permission.READ_MEDIA_IMAGES)
+        else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+    }
+
+    fun allowed(c: Context) = permissions().any { c.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+
+    /** Newest first, taken in the last [hours] (0: the last week). */
+    fun recent(c: Context, hours: Int, max: Int = 12): List<Uri> {
+        if (!allowed(c)) return emptyList()
+        val since = System.currentTimeMillis() / 1000 - (if (hours > 0) hours else 168) * 3600L
+        val col = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        val (where, args) = if (Build.VERSION.SDK_INT >= 29)
+            "(${MediaStore.Images.Media.RELATIVE_PATH} LIKE ? OR ${MediaStore.Images.Media.BUCKET_DISPLAY_NAME} LIKE ?) AND ${MediaStore.Images.Media.DATE_ADDED} >= ?" to arrayOf("%Screenshot%", "%Screenshot%", "$since")
+        else @Suppress("DEPRECATION") "${MediaStore.Images.Media.DATA} LIKE ? AND ${MediaStore.Images.Media.DATE_ADDED} >= ?" to arrayOf("%Screenshot%", "$since")
+        val out = ArrayList<Uri>()
+        runCatching {
+            c.contentResolver.query(col, arrayOf(MediaStore.Images.Media._ID), where, args, "${MediaStore.Images.Media.DATE_ADDED} DESC")?.use { q ->
+                while (q.moveToNext() && out.size < max) out.add(ContentUris.withAppendedId(col, q.getLong(0)))
+            }
+        }
+        return out
+    }
+
+    fun thumb(c: Context, uri: Uri, px: Int): Bitmap? = runCatching {
+        if (Build.VERSION.SDK_INT >= 29) c.contentResolver.loadThumbnail(uri, Size(px, px), null)
+        else {
+            val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            c.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, o) }
+            c.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = maxOf(1, minOf(o.outWidth, o.outHeight) / px) }) }
+        }
+    }.getOrNull()
+
+    /** A copy in the app's own folder, which can be handed to the app being typed in. */
+    fun copy(c: Context, uri: Uri): File? = runCatching {
+        val dir = File(c.filesDir, "shots").apply { mkdirs() }
+        dir.listFiles()?.forEach { it.delete() }
+        val type = c.contentResolver.getType(uri) ?: "image/png"
+        val out = File(dir, "screenshot-${System.currentTimeMillis()}." + if ("jpeg" in type || "jpg" in type) "jpg" else if ("webp" in type) "webp" else "png")
+        c.contentResolver.openInputStream(uri)!!.use { i -> out.outputStream().use { o -> i.copyTo(o) } }
+        out
+    }.getOrNull()
+}

@@ -20,8 +20,8 @@ android {
         applicationId = "com.glasskeyboard.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 17
-        versionName = "1.14.1"
+        versionCode = 18
+        versionName = "1.15.0"
     }
 
     signingConfigs {
@@ -76,6 +76,8 @@ android {
 dependencies {
     implementation("androidx.core:core-ktx:1.18.0")
     implementation("androidx.customview:customview:1.2.0")
+    // Saved passwords from the phone's password app, shown in the bar (Android 11 and newer)
+    implementation("androidx.autofill:autofill:1.1.0")
     implementation("androidx.activity:activity-compose:1.12.4")
     implementation(platform("androidx.compose:compose-bom:2026.09.00"))
     implementation("androidx.compose.ui:ui")
