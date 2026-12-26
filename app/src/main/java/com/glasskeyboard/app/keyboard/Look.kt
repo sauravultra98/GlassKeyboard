@@ -352,23 +352,25 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
         val m = Matrix(own)
         val f = FloatArray(9).also { own.getValues(it) }
         if (frostShader != null) m.postTranslate(moved[Matrix.MTRANS_X] - f[Matrix.MTRANS_X], moved[Matrix.MTRANS_Y] - f[Matrix.MTRANS_Y])
-        val zoom = 1f + .09f * liquid
+        val zoom = 1f + .12f * liquid
         m.postScale(zoom, zoom, r.centerX(), r.centerY())
         c.save(); c.clipPath(path)
         s.setLocalMatrix(m)
-        fill.shader = s; fill.color = Color.BLACK
-        fill.alpha = (255 * liquid * .85f).toInt().coerceIn(0, 255)
+        // Like Apple's liquid glass, the colours behind come through more vivid
+        val vivid = android.graphics.ColorMatrixColorFilter(android.graphics.ColorMatrix().apply { setSaturation(1f + 1.1f * liquid) })
+        fill.shader = s; fill.color = Color.BLACK; fill.colorFilter = vivid
+        fill.alpha = (255 * liquid * .9f).toInt().coerceIn(0, 255)
         c.drawPath(path, fill)
-        // The rim: bent more, so the background seems to slide round the edge
-        val rim = Matrix(m); val more = 1f + .14f * liquid
+        // The rim: bent much more, so the background seems to slide round the edge
+        val rim = Matrix(m); val more = 1f + .32f * liquid
         rim.postScale(more, more, r.centerX(), r.centerY())
         s.setLocalMatrix(rim)
-        line.shader = s; line.color = Color.BLACK
-        line.alpha = (255 * liquid * .9f).toInt().coerceIn(0, 255)
-        line.strokeWidth = minOf(r.width(), r.height()) * .30f
+        line.shader = s; line.color = Color.BLACK; line.colorFilter = vivid
+        line.alpha = (255 * liquid).toInt().coerceIn(0, 255)
+        line.strokeWidth = minOf(r.width(), r.height()) * .34f
         c.drawPath(path, line)
-        line.alpha = 255; line.shader = null
-        fill.alpha = 255; fill.shader = null
+        line.alpha = 255; line.shader = null; line.colorFilter = null
+        fill.alpha = 255; fill.shader = null; fill.colorFilter = null
         s.setLocalMatrix(keep)
         c.restore()
     }
@@ -378,17 +380,28 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
         val l = liquid * (if (solid) .7f else 1f)
         c.save(); c.clipPath(path)
         line.shader = null
+        // Light keys: a faint darker band inside the edge, so the clear glass has an outline
+        if (!dark && !solid) {
+            line.strokeWidth = 7f * density
+            line.color = ColorUtils.setAlphaComponent(0xFF46505A.toInt(), (255 * l * .10f).toInt())
+            c.drawPath(path, line)
+        }
         // Soft inner rim, a little light all round the inside of the edge
         for (i in 1..3) {
             line.strokeWidth = i * 3.2f * density
-            line.color = white(l * (if (dark) .05f else .10f) / i)
+            line.color = white(l * (if (dark) .08f else .22f) / i)
             c.drawPath(path, line)
         }
-        val a = l * (if (dark) .75f else 1f)
+        // A glare over the top of the glass
+        fill.shader = LinearGradient(0f, r.top, 0f, r.top + r.height() * .42f, white(l * (if (dark) .12f else .30f)), white(0f), Shader.TileMode.CLAMP)
+        c.drawRect(r.left, r.top, r.right, r.top + r.height() * .42f, fill)
+        fill.shader = null
+        // Bright light caught on two corners: top left strongest, bottom right
+        val a = l
         line.shader = android.graphics.SweepGradient(r.centerX(), r.centerY(),
-            intArrayOf(white(0f), white(a * .55f), white(0f), white(0f), white(a), white(0f), white(0f)),
-            floatArrayOf(0f, .125f, .23f, .52f, .625f, .73f, 1f))
-        line.strokeWidth = (1.5f + 1.5f * liquid) * density
+            intArrayOf(white(0f), white(a * .7f), white(0f), white(0f), white(a), white(0f), white(0f)),
+            floatArrayOf(0f, .125f, .25f, .5f, .625f, .75f, 1f))
+        line.strokeWidth = (2f + 2f * liquid) * density
         c.drawPath(path, line)
         line.shader = null
         c.restore()
