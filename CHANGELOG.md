@@ -2,6 +2,10 @@
 
 ## v1.20.0
 
+- **Key plates centred** on their icons (they used to sit a little down and right in Plumpy)
+- **Plate inset**: how much room the icon has inside its plate
+- **Plate offset**: set the plate off down and right like a shadow, if you like it that way
+- **Plate liquidity**: liquid glass on the plates, with a glare, a bright rim and light on two corners
 - **New settings look**: each group is one rounded card with a soft rim, rows parted by fine lines, a round coloured badge for each icon, bigger titles, and a round back button
 
 ## v1.19.0

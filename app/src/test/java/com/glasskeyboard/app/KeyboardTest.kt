@@ -412,6 +412,8 @@ class KeyboardTest {
         look("bar_small_circles_padded", false) { barStyle = 1; barButtons = 2; barFill = 2; barFillCentre = 2; barRing = 70; barRingLine = 250; barPad = 8 }
         look("plumpy_body_red", false) { icons = "plumpy"; iconBody = 200; iconBodyColor = 0xFFE53935.toInt() }
         look("plumpy_no_body_dark", true) { icons = "plumpy"; iconBody = 0 }
+        look("plates_liquid_dark", true) { applyPack(Packs.builtIn()[0].second); mode = 2; night.apply { plateShape = 2; plateLiquid = 90; platePad = 14 } }
+        look("plates_offset", false) { icons = "plumpy"; plates = "label,shift,delete,enter,emoji"; plateShift = 25 }
         look("plates_square", false) { plates = "label,shift,delete,enter"; plateShape = 1 }
         look("key_width_130_height_80", false) { keyWidth = 130; keyHeight = 80 }
         look("translucent_glass_off_dark", true) { glassOn = false; keyClear = 100; preset = "crimson" }
