@@ -363,11 +363,34 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
         val tw = minOf(ink.measureText(s), room)
         val h = size * 1.3f
         val b = RectF(r.centerX() - tw / 2 - 6 * u, r.centerY() - h / 2, r.centerX() + tw / 2 + 6 * u, r.centerY() + h / 2)
-        b.offset(1.6f * u, 1.6f * u)
-        ink.style = Paint.Style.FILL
-        ink.color = ColorUtils.setAlphaComponent(color, (Color.alpha(color) * .32f).toInt())
-        c.drawRoundRect(b, h * .38f, h * .38f, ink)
+        plate(c, r, b.width(), h, color, false)
         drawText(c, s, r.centerX(), r.centerY(), size, color, tw, bold = true)
+    }
+
+    /** Which keys have a plate: chosen in Icons → Key plates. */
+    private fun plateFor(k: Key): Boolean {
+        val id = when { k.label == "=\\<" -> "sym2"; k.label != null -> "label"; else -> k.act ?: return false }
+        return id in p.plateKeys
+    }
+
+    /** The soft plate behind a key's icon or label: rounded, square or round, maybe with a fine border. Set off a little in Plumpy. */
+    private fun plate(c: Canvas, r: RectF, w0: Float, h0: Float, color: Int, icon: Boolean) {
+        var w = if (icon) w0 + 12 * u else w0
+        var h = if (icon) h0 + 12 * u else h0
+        if (p.plateShape == 2) { val d = maxOf(w, h); w = d; h = d }
+        w = minOf(w, r.width() - 6 * u); h = minOf(h, r.height() - 6 * u)
+        val b = RectF(r.centerX() - w / 2, r.centerY() - h / 2, r.centerX() + w / 2, r.centerY() + h / 2)
+        if (p.icons == "plumpy") b.offset(1.6f * u, 1.6f * u)
+        val rad = when (p.plateShape) { 1 -> 3 * u; 2 -> minOf(w, h) / 2; else -> minOf(w, h) * .38f }
+        ink.style = Paint.Style.FILL
+        ink.color = ColorUtils.setAlphaComponent(color, (Color.alpha(color) * p.plateAlpha.coerceIn(0, 100) / 100f).toInt())
+        c.drawRoundRect(b, rad, rad, ink)
+        if (p.plateBorder) {
+            ink.style = Paint.Style.STROKE; ink.strokeWidth = 1.3f * u
+            ink.color = ColorUtils.setAlphaComponent(color, (Color.alpha(color) * .75f).toInt())
+            c.drawRoundRect(RectF(b).apply { inset(.65f * u, .65f * u) }, rad, rad, ink)
+            ink.style = Paint.Style.FILL
+        }
     }
 
     private fun drawKey(c: Canvas, k: Key, pressed: Boolean = false) {
@@ -378,8 +401,9 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
         val fs = p.fontSize / 100f * u
         val up = shift > 0 && page == "abc"
         when {
+            k.icon != null && plateFor(k) -> { val s = 24 * u * (.5f + p.fontSize / 200f) * p.iconSize / 100f; plate(c, r, s, s, color, true); drawIcon(c, if (k.act == "shift" && shift == 2) "caps" else k.icon, r.centerX(), r.centerY(), s, color) }
             k.icon != null -> drawIcon(c, if (k.act == "shift" && shift == 2) "caps" else k.icon, r.centerX(), r.centerY(), 24 * u * (.5f + p.fontSize / 200f) * p.iconSize / 100f, color)
-            k.label != null && p.icons == "plumpy" -> plumpyLabel(c, k.label, r, 17 * fs, color)
+            k.label != null && plateFor(k) -> plumpyLabel(c, k.label, r, 17 * fs, color)
             k.label != null -> drawText(c, k.label, r.centerX(), r.centerY(), 17 * fs, color, r.width() * .8f)
             else -> {
                 val hint = k.hint?.takeIf { p.hints && !(up && lang.shifted != null) }

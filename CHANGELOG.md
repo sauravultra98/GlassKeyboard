@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.19.0
+
+- **Key plates** (Icons → Key plates): a soft shape behind the icon or label of the keys you pick (?123 / ABC, =\\<, shift, delete, enter, emoji), in any icon pack. Rounded, square or circle, with or without a fine border, and as strong as you like
+
 ## v1.18.0
 
 - **Plumpy ?123 and ABC** tidied: smaller, inside the key, with a soft body set off behind the bold letters

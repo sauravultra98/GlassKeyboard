@@ -522,6 +522,32 @@ private fun SpacePage(p: Prefs) {
 @Composable
 private fun IconsPage(p: Prefs) {
     Group("Size") { row { SliderRow("Icon size", p.iconSize, 70..150, "Icons on the keys and in the top bar", reset = p.resetFor("iconSize")) { p.iconSize = it } } }
+    // A soft plate behind the icon or label of the keys picked here, in any icon pack
+    Group("Key plates") {
+        row {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Keys with a plate", style = MaterialTheme.typography.bodyLarge)
+                        Text("A soft shape behind the icon or label, like Plumpy's", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    }
+                    ResetButton(p.resetFor("plates"))
+                }
+                val on = p.plateKeys
+                FlowRow(Modifier.padding(top = 9.dp), horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    for ((id, name) in listOf("label" to "?123 / ABC", "sym2" to "=\\<", "shift" to "Shift", "delete" to "Delete", "enter" to "Enter", "emoji" to "Emoji")) {
+                        androidx.compose.material3.FilterChip(id in on, { p.plates = (if (id in on) on - id else on + id).joinToString(",") }, { Text(name) },
+                            leadingIcon = if (id in on) ({ Icon(Icons.Rounded.Check, null, Modifier.size(18.dp)) }) else null, shape = RoundedCornerShape(18.dp))
+                    }
+                }
+            }
+        }
+        if (p.plateKeys.isNotEmpty()) {
+            row { ChoiceRow("Shape", listOf(0 to "Rounded", 1 to "Square", 2 to "Circle"), p.plateShape, reset = p.resetFor("plateShape")) { p.plateShape = it } }
+            row { SwitchRow(null, "Border", "A fine line round the plate", p.plateBorder, reset = p.resetFor("plateBorder")) { p.plateBorder = it } }
+            row { SliderRow("Strength", p.plateAlpha, 5..100, "How strong the plate's colour is", reset = p.resetFor("plateAlpha")) { p.plateAlpha = it } }
+        }
+    }
     Group("Icon packs") {
         for ((id, name) in PackIcons.packs) row {
             Column(Modifier.fillMaxWidth().clickable { p.icons = id }.padding(horizontal = 18.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
