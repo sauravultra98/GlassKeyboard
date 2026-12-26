@@ -77,6 +77,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.viewinterop.AndroidView
 import com.glasskeyboard.app.App
 import com.glasskeyboard.app.BuildConfig
@@ -263,7 +264,7 @@ private fun PackPreview(name: String, pack: org.json.JSONObject, close: () -> Un
 @Composable
 private fun Preview(p: Prefs, dark: Boolean?, version: Int) {
     val shape = RoundedCornerShape(24.dp)
-    Box(Modifier.padding(horizontal = 40.dp, vertical = 4.dp).widthIn(max = 480.dp).clip(shape).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)) {
+    Box(Modifier.padding(horizontal = 40.dp, vertical = 4.dp).widthIn(max = 480.dp).shrunk(.7f).clip(shape).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)) {
         // The phone's own density, not the smaller one of this app: the preview looks like the real keyboard
         AndroidView({ KeyboardView(it.applicationContext, NoActions) }, Modifier.fillMaxWidth()) { v ->
             version.let { _ -> v.setLook(if (dark == null) Look.of(v.context, p) else Look(v.context, p, dark)); v.setKeys(lang = Languages[p.language], languageCount = p.languageList.size) }
@@ -1021,6 +1022,14 @@ private fun IconChooser(p: Prefs) {
                 Alignment.Center,
             ) { PackIconImage(p.icons, n, 24) }
         }
+    }
+}
+
+/** Laid out at full size, then drawn smaller as a whole: everything in it keeps its proportions. */
+private fun Modifier.shrunk(by: Float) = layout { inner, room ->
+    val full = inner.measure(room.copy(minWidth = 0, minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
+    layout((full.width * by).toInt(), (full.height * by).toInt()) {
+        full.placeWithLayer(0, 0) { scaleX = by; scaleY = by; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f) }
     }
 }
 
