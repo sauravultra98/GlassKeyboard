@@ -53,6 +53,13 @@ object Icons {
         return out.sortedBy { if (it.first < 0) 1 else 0 }
     }
 
+    /** Every icon name there is (each one has a Glass version, which other packs fall back to). */
+    @Synchronized fun names(context: Context): List<String> {
+        get(context, "glass", "star")
+        val all = lines ?: context.assets.open("icons.txt").bufferedReader().useLines { l -> l.filter { '\t' in it }.associate { it.substringBefore('\t') to it.substringAfter('\t') } }.also { lines = it }
+        return all.keys.filter { it.startsWith("glass/") }.map { it.removePrefix("glass/") }.sorted()
+    }
+
     /** Draws [name] centred on [cx],[cy]. */
     @Synchronized fun draw(c: Canvas, context: Context, pack: String, name: String, cx: Float, cy: Float, size: Float, paint: Paint, solid: Boolean = false) {
         val icon = get(context, pack, name) ?: return

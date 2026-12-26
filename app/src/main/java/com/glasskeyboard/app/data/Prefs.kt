@@ -73,6 +73,9 @@ class Prefs private constructor(context: Context, private val base: Prefs? = nul
     var keyColor by int("key_color", 0)
     var keyDark by int("key_dark", 19)              // dark mode: how black the keys are
     var keyBlack by int("key_black", 100)          // black keys: how black (100 = pure black)
+    var spaceFit by int("space_fit", 0)           // space bar picture: 0 fills the bar, 1 the whole picture centred
+    var spaceLogo by bool("space_logo", true)      // the logo stays on top of the space bar picture
+    var logoSize by int("logo_size", 100)
     var spaceRound by int("space_round", -1)       // space bar corners, % of fully round; -1 = like the other keys
     var keyLight by int("key_light", 0)             // light mode: how grey the keys are (0 = white)
     var roundAccent by bool("round_accent", false)  // coloured keys fully round
@@ -242,7 +245,7 @@ class Prefs private constructor(context: Context, private val base: Prefs? = nul
         /** Everything that makes up the look: reset, the dark look and theme packs work with these. */
         val LOOK = listOf("preset", "color_source", "accent", "accent_sat", "bar_buttons", "bar_fill", "bar_fill_centre", "tint", "accent_only", "monet_style", "monet_tint", "monet_level", "monet_accent", "pitch_black", "glow", "photo", "photo_dim", "photo_blur", "plain", "plain_light", "plain_dark", "key_dark", "key_black", "space_round", "key_light", "round_accent", "badge_style", "icon_size", "shape", "roundness", "glass_on", "glass_when", "depth_when", "black_keys", "glass", "frost",
                 "shine", "border", "border_color", "border_alpha", "border_style", "border_on", "shadow", "depth", "gap", "height", "key_color", "text_color", "special", "font", "font_size", "font_bold", "bottom_space",
-                "logo", "logo_text", "logo_color", "badge", "space_fill", "space_color", "icons", "bar_style")
+                "logo", "logo_text", "logo_color", "badge", "space_fill", "space_color", "icons", "bar_style", "space_fit", "space_logo", "logo_size")
         private val LOOK_SET = LOOK.toHashSet()
 
         @Volatile private var it: Prefs? = null

@@ -412,7 +412,11 @@ private fun SpacePage(p: Prefs) {
     val logo = picturePicker(512, true, { p.logoFile }) { p.logo = "picture"; p.touch() }
     val back = picturePicker(1200, false, { p.spaceFile }) { p.spaceFill = 3; p.touch() }
     Group("Logo") {
-        row { ChoiceRow(null, listOf("none" to "None", "google" to "G") + PackIcons.logos + listOf("language" to "Language", "text" to "My text", "picture" to "My picture"), p.logo, reset = p.resetFor("logo")) { if (it == "picture" && !p.logoFile.exists()) logo() else p.logo = it } }
+        row { ChoiceRow(null, listOf("none" to "None", "google" to "G") + PackIcons.logos + listOf("icon" to "Pack icon", "language" to "Language", "text" to "My text", "picture" to "My picture"), if (p.logo.startsWith("icon:")) "icon" else p.logo, reset = p.resetFor("logo")) {
+            when { it == "picture" && !p.logoFile.exists() -> logo(); it == "icon" -> { if (!p.logo.startsWith("icon:")) p.logo = "icon:smile" }; else -> p.logo = it }
+        } }
+        if (p.logo.startsWith("icon:")) row { IconChooser(p) }
+        if (p.logo != "none" && p.logo != "language" && p.logo != "text") row { SliderRow("Logo size", p.logoSize, 50..250, reset = p.resetFor("logoSize")) { p.logoSize = it } }
         if (p.logo == "text") row {
             var t by remember { mutableStateOf(p.logoText) }
             OutlinedTextField(t, { t = it.take(24); p.logoText = t }, Modifier.fillMaxWidth().padding(14.dp), label = { Text("Text on the space bar") }, singleLine = true)
@@ -429,7 +433,11 @@ private fun SpacePage(p: Prefs) {
     Group("Background") {
         row { ChoiceRow(null, listOf(0 to "Like the keys", 1 to "Theme colour", 2 to "My own colour", 3 to "My picture"), p.spaceFill, reset = p.resetFor("spaceFill")) { if (it == 3 && !p.spaceFile.exists()) back() else p.spaceFill = it } }
         if (p.spaceFill == 2) row { ColourRow("Space bar colour", p.spaceColor, false, reset = p.resetFor("spaceColor")) { p.spaceColor = it } }
-        if (p.spaceFill == 3) row { LinkRow(Icons.Rounded.Image, "Choose another picture") { back() } }
+        if (p.spaceFill == 3) {
+            row { LinkRow(Icons.Rounded.Image, "Choose another picture") { back() } }
+            row { ChoiceRow("Picture", listOf(0 to "Fill the space bar", 1 to "Whole picture, centred"), p.spaceFit, reset = p.resetFor("spaceFit")) { p.spaceFit = it } }
+            row { SwitchRow(null, "Logo on top of the picture", "The logo you chose above, over the picture", p.spaceLogo, reset = p.resetFor("spaceLogo")) { p.spaceLogo = it } }
+        }
         if (p.spaceFile.exists()) row { LinkRow(Icons.Rounded.Delete, "Remove the picture", "Deletes it; the space bar looks like the keys again") { p.spaceFile.delete(); if (p.spaceFill == 3) p.spaceFill = 0; p.touch() } }
     }
 }
@@ -730,6 +738,17 @@ private fun PackList(p: Prefs) {
             Toast.makeText(c, "Saved as ${saved.name}", Toast.LENGTH_SHORT).show()
         }
         LinkRow(Icons.Rounded.FileOpen, "Import a theme pack", "A .json file exported from Glass Keyboard") { open.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }
+        for ((name, pack) in Packs.builtIn()) Row(
+            Modifier.fillMaxWidth().clickable { p.applyPack(pack); Toast.makeText(c, "$name is in use, light and dark", Toast.LENGTH_SHORT).show() }
+                .padding(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Rounded.AutoAwesome, null, Modifier.padding(end = 14.dp), tint = MaterialTheme.colorScheme.primary)
+            Column(Modifier.weight(1f)) {
+                Text(name, style = MaterialTheme.typography.bodyLarge)
+                Text("Comes with the app. Tap to use for light and dark", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            }
+        }
         for (pk in packs) Row(
             Modifier.fillMaxWidth().clickable { Packs.read(pk)?.let { p.applyPack(it); Toast.makeText(c, "${pk.name} is in use: its light look in light mode, its dark look in dark mode", Toast.LENGTH_SHORT).show() } }
                 .padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
@@ -742,6 +761,24 @@ private fun PackList(p: Prefs) {
             }
             IconButton({ sending = pk; create.launch(pk.name + ".json") }) { Icon(Icons.Rounded.Share, "Export ${pk.name}") }
             IconButton({ Packs.delete(pk); changed++ }) { Icon(Icons.Rounded.Delete, "Delete ${pk.name}") }
+        }
+    }
+}
+
+/** Any icon of the chosen pack, for the space bar. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun IconChooser(p: Prefs) {
+    val c = LocalContext.current
+    val names = remember { PackIcons.names(c) }
+    FlowRow(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (n in names) {
+            val on = p.logo == "icon:$n"
+            Box(
+                Modifier.size(46.dp).clip(RoundedCornerShape(13.dp)).background(if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest)
+                    .clickable(onClickLabel = n) { p.logo = "icon:$n" },
+                Alignment.Center,
+            ) { PackIconImage(p.icons, n, 24) }
         }
     }
 }
