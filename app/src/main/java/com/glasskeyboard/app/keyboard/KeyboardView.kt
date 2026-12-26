@@ -194,6 +194,9 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
                 k.r.set(x, y, x + unit * w - gx, y + height * u)
                 // Narrower keys: each keeps its place (and its touch area), drawn thinner
                 if (p.keyWidth < 100) k.r.inset(k.r.width() * (100 - p.keyWidth.coerceIn(50, 100)) / 200f, 0f)
+                // Wider than 100: the keys grow into the gaps, up to touching
+                else if (p.keyWidth > 100) k.r.inset(-gx / 2 * (p.keyWidth.coerceAtMost(130) - 100) / 30f, 0f)
+                if (p.keyHeight < 100) k.r.inset(0f, k.r.height() * (100 - p.keyHeight.coerceIn(50, 100)) / 200f)
                 k.path = if (p.roundAccent && k.accent) look.pill(k.r)
                     else if (k.act == "space" && p.spaceRound >= 0) look.pill(k.r, k.r.height() / 2 * p.spaceRound / 100f)
                     else look.shape(k.r, k.act in ROUND, k.act == null && w <= 1.01f)
@@ -351,14 +354,19 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
     }
 
     /** Plumpy: the label in a soft rounded body of its own colour, the letters solid and bold over it. */
-    private fun plumpyLabel(c: Canvas, s: String, r: RectF, size: Float, color: Int) {
+    private fun plumpyLabel(c: Canvas, s: String, r: RectF, size0: Float, color: Int) {
+        // Small and tidy, well inside the key (also a round one): letters bold, a soft body just behind them, set off a little like Plumpy's
+        val size = size0 * .96f
         ink.typeface = look.font; ink.isFakeBoldText = true; ink.textSize = size
-        val tw = minOf(ink.measureText(s), r.width() * .62f)
-        val h = minOf(r.height() * .62f, size * 1.75f)
-        val b = RectF(r.centerX() - tw / 2 - 9 * u, r.centerY() - h / 2, r.centerX() + tw / 2 + 9 * u, r.centerY() + h / 2)
+        // Round ends take little at mid-height: the body keeps 5 dp clear of the sides
+        val room = r.width() - 24 * u
+        val tw = minOf(ink.measureText(s), room)
+        val h = size * 1.3f
+        val b = RectF(r.centerX() - tw / 2 - 6 * u, r.centerY() - h / 2, r.centerX() + tw / 2 + 6 * u, r.centerY() + h / 2)
+        b.offset(1.6f * u, 1.6f * u)
         ink.style = Paint.Style.FILL
-        ink.color = ColorUtils.setAlphaComponent(color, (Color.alpha(color) * .4f).toInt())
-        c.drawRoundRect(b, h * .42f, h * .42f, ink)
+        ink.color = ColorUtils.setAlphaComponent(color, (Color.alpha(color) * .32f).toInt())
+        c.drawRoundRect(b, h * .38f, h * .38f, ink)
         drawText(c, s, r.centerX(), r.centerY(), size, color, tw, bold = true)
     }
 
@@ -467,7 +475,14 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
         val c = Canvas(b)
         look.drawBackground(c, width, height)
         // Flat like Gboard: the buttons sit on the background; or a glass bar behind them
-        if (p.barStyle == 1) look.glass(c, look.pill(barRect), barRect)
+        when (p.barStyle) {
+            1 -> look.glass(c, look.pill(barRect), barRect)
+            // A solid bar, one tinted with the theme colour, an outline, or the theme colour fading out
+            2 -> look.glass(c, look.pill(barRect), barRect, look.solidKey, flat = true)
+            3 -> look.glass(c, look.pill(barRect), barRect, ColorUtils.setAlphaComponent(look.accent, if (look.dark) 70 else 50), flat = true)
+            4 -> { ink.style = Paint.Style.STROKE; ink.strokeWidth = 1.3f * u; ink.color = ColorUtils.setAlphaComponent(look.text, 90); c.drawRoundRect(RectF(barRect).apply { inset(.7f * u, .7f * u) }, barRect.height() / 2, barRect.height() / 2, ink); ink.style = Paint.Style.FILL }
+            5 -> { ink.shader = android.graphics.LinearGradient(barRect.left, 0f, barRect.right, 0f, intArrayOf(ColorUtils.setAlphaComponent(look.accent, 110), ColorUtils.setAlphaComponent(look.accent, 25), ColorUtils.setAlphaComponent(look.accent, 110)), null, android.graphics.Shader.TileMode.CLAMP); c.drawRoundRect(barRect, barRect.height() / 2, barRect.height() / 2, ink); ink.shader = null }
+        }
         for (k in keys) if (k.accent) look.accentGlow(c, k.r)
         for (k in keys) drawKey(c, k)
         if (!handRect.isEmpty) { look.glass(c, look.pill(handRect), handRect); drawIcon(c, "close", handRect.centerX(), handRect.centerY(), 20 * u, look.text) }
@@ -563,10 +578,10 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
             val filled = back || when (p.barButtons) { 1 -> end; 2 -> end || centre; 3 -> centre; else -> false }
             // The corner buttons and the centre ones can each have their own background
             val style = if (end) p.barFill else p.barFillCentre
-            val onColour = filled && (back || style == 1)
-            val tinted = filled && !back && style == 4
+            val onColour = filled && (back || style == 1 || style == 5)
+            val tinted = filled && !back && (style == 4 || style == 7)
             // Compact: the background keeps clear of its neighbours, and the icon keeps clear of the background's edge
-            val iconPx = 18 * u * p.iconSize / 100f * p.barIconSize / 100f
+            val iconPx = 18 * u * p.iconSize / 100f * (if (end) p.barSideSize else p.barIconSize) / 100f
             val room = minOf(h, r.width()) / 2
             // The background grows with a bigger icon, as far as there is room
             val d = minOf(room - 2 * u, maxOf(19 * u, iconPx / 2 + 6 * u))
@@ -578,6 +593,14 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
                     style == 2 -> { ink.style = Paint.Style.STROKE; ink.strokeWidth = 1.3f * u; ink.color = ColorUtils.setAlphaComponent(look.text, 110); c.drawCircle(cx, cy, d - .7f * u, ink); ink.style = Paint.Style.FILL }
                     style == 3 -> { ink.color = ColorUtils.setAlphaComponent(look.text, if (look.dark) 34 else 22); c.drawCircle(cx, cy, d, ink) }
                     style == 4 -> { ink.color = ColorUtils.setAlphaComponent(look.accent, if (look.dark) 70 else 52); c.drawCircle(cx, cy, d, ink) }
+                    // Gradient: the theme colour, lighter at the top
+                    style == 5 -> { ink.shader = android.graphics.LinearGradient(cx, cy - d, cx, cy + d, ColorUtils.blendARGB(look.accent, Color.WHITE, .3f), ColorUtils.blendARGB(look.accent, Color.BLACK, .15f), android.graphics.Shader.TileMode.CLAMP); c.drawCircle(cx, cy, d, ink); ink.shader = null }
+                    // Frosted white
+                    style == 6 -> { ink.color = if (look.dark) 0x38FFFFFF else 0xC8FFFFFF.toInt(); c.drawCircle(cx, cy, d, ink); ink.style = Paint.Style.STROKE; ink.strokeWidth = u; ink.color = 0x66FFFFFF; c.drawCircle(cx, cy, d - .5f * u, ink); ink.style = Paint.Style.FILL }
+                    // Neon: a glowing ring of the theme colour
+                    style == 7 -> { ink.style = Paint.Style.STROKE; for (i in 3 downTo 1) { ink.strokeWidth = (1.4f + i * 2f) * u; ink.color = ColorUtils.setAlphaComponent(look.accent, 40 / i); c.drawCircle(cx, cy, d - u, ink) }; ink.strokeWidth = 1.6f * u; ink.color = look.accent; c.drawCircle(cx, cy, d - u, ink); ink.style = Paint.Style.FILL }
+                    // Like the keys: their glass, depth and border
+                    style == 8 -> look.glass(c, look.pill(q), q)
                     else -> look.glass(c, look.pill(q), q, null, flat = true)
                 }
             }

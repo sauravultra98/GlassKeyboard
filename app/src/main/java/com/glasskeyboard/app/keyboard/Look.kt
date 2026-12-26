@@ -111,7 +111,8 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
     val blackKeys = black && p.blackKeys
     /** Keys that let nothing through: glass off, or black keys. */
     private val glassHere = p.glassWhen == 0 || (p.glassWhen == 2) == dark
-    private val opaque = !p.glassOn || !glassHere || blackKeys
+    // Translucency works on its own: also with the glass off, or black keys
+    private val opaque = (!p.glassOn || !glassHere || blackKeys) && see == 0f
     // Pitch black: the darkness slider has its full range there too (keys a little more solid, so it shows on black)
     private val keyBase = if (p.keyColor != 0) p.keyColor else if (blackKeys) grey(0x5A * (1f - p.keyBlack / 100f))
         else if (dark) tint(grey((if (black) 0x5A else 0x4A) * (1f - p.keyDark / 100f)), .7f)
@@ -119,7 +120,8 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
     /** Glass level: how much of the background shows through. */
     val keyFill: Int = if (opaque) ColorUtils.setAlphaComponent(keyBase, 255)
         else ColorUtils.setAlphaComponent(keyBase, (255 * (if (black) 1f - clear * .6f else if (dark) 1f - clear * .92f else 1f - clear * .95f) * (1f - .55f * liquid) * (1f - see)).toInt())
-    private val haze = ColorUtils.setAlphaComponent(Color.WHITE, (255 * milk * (if (dark) .055f else .16f)).toInt())
+    // Translucent keys keep a faint sheen of glass, so they show even over black
+    private val haze = ColorUtils.setAlphaComponent(Color.WHITE, (255 * maxOf(milk * (if (dark) .055f else .16f), see * (if (dark) .07f else .10f))).toInt())
     val text = if (p.textColor != 0) p.textColor else if (dark) 0xFFE9E9E8.toInt() else 0xFF1D2629.toInt()
     val text2 = ColorUtils.setAlphaComponent(text, if (dark) 170 else 190)
     val card = if (dark) 0x1FFFFFFF else 0x8CFFFFFF.toInt()
@@ -276,7 +278,7 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
             fill.shader = frostShader
             c.drawPath(path, fill)
             fill.shader = null
-            fill.color = haze; fill.alpha = (Color.alpha(haze) * (1f - see)).toInt()
+            fill.color = haze
             c.drawPath(path, fill)
             fill.alpha = 255
             if (liquid > 0) lens(c, path, r)

@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.18.0
+
+- **Plumpy ?123 and ABC** tidied: smaller, inside the key, with a soft body set off behind the bold letters
+- **Accent colour** at the top of Theme: your own colour for light and dark at once (it goes on the coloured keys, the glows around them and the app)
+- **Side icon size**: the grid and microphone have their own size slider, apart from the middle buttons
+- **Translucency works everywhere** now, also with the glass off or black keys, and keeps a faint glass sheen so it shows over black
+- **Key width up to 130%** (the keys grow into the gaps) and **Key height**
+- **More top bar backgrounds**: solid, theme tint, outline and colour fade bars; gradient, neon, frosted white and key-like buttons
+
 ## v1.17.0
 
 - **Translucency** for the keys (Keys → Glass): up to fully see-through, on top of the glass level
