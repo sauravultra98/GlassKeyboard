@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.22.0
+
+- **Search shows the settings themselves**: change a switch, slider, choice or colour right in the results
+- **Search goes to the setting**: tapping a result opens its page, scrolls to that setting and lights it up. Going back brings you to your results
+- Search also finds the names of choices, like Rainbow or Neon
+
 ## v1.21.4
 
 - **Space bar**: no pop-up when you tap it, only a light press. Turn it back on with Space bar bubble in Layout
