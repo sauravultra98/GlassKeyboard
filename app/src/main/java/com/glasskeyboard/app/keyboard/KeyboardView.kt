@@ -358,8 +358,9 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
         // Small and tidy, well inside the key (also a round one): letters bold, a soft body just behind them, set off a little like Plumpy's
         val size = size0 * .96f
         ink.typeface = look.font; ink.isFakeBoldText = true; ink.textSize = size
-        val room = r.width() - minOf(r.height(), r.width()) * .55f
-        val tw = minOf(ink.measureText(s), room - 12 * u)
+        // Round ends take little at mid-height: the body keeps 5 dp clear of the sides
+        val room = r.width() - 24 * u
+        val tw = minOf(ink.measureText(s), room)
         val h = size * 1.3f
         val b = RectF(r.centerX() - tw / 2 - 6 * u, r.centerY() - h / 2, r.centerX() + tw / 2 + 6 * u, r.centerY() + h / 2)
         b.offset(1.6f * u, 1.6f * u)
