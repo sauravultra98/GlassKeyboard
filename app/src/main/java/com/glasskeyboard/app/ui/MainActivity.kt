@@ -577,7 +577,7 @@ private fun IconsPage(p: Prefs) {
             row { ChoiceRow("Shape", listOf(0 to "Rounded", 1 to "Square", 2 to "Circle"), p.plateShape, reset = p.resetFor("plateShape")) { p.plateShape = it } }
             row { SwitchRow(null, "Border", "A fine line round the plate", p.plateBorder, reset = p.resetFor("plateBorder")) { p.plateBorder = it } }
             row { SliderRow("Strength", p.plateAlpha, 5..100, "How strong the plate's colour is", reset = p.resetFor("plateAlpha")) { p.plateAlpha = it } }
-            row { SliderRow("Plate inset", p.platePad, 0..30, "Room round the icon inside its plate", " dp", reset = p.resetFor("platePad")) { p.platePad = it } }
+            row { SliderRow("Plate inset", p.platePad, 0..80, "Room round the icon inside its plate; near 80 the plate fills the key", " dp", reset = p.resetFor("platePad")) { p.platePad = it } }
             row { SliderRow("Plate offset", p.plateShift, 0..40, "0 keeps the plate centred on the icon; more sets it off down and right, like a shadow", format = { "%.1f dp".format(it / 10f) }, reset = p.resetFor("plateShift")) { p.plateShift = it } }
             row { SliderRow("Plate liquidity", p.plateLiquid, 0..100, "Liquid glass on the plate: a glare, a bright rim and light on its corners", reset = p.resetFor("plateLiquid")) { p.plateLiquid = it } }
         }
