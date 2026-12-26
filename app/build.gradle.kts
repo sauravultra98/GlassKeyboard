@@ -65,6 +65,8 @@ android {
             it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
             it.systemProperty("robolectric.dependency.repo.id", "google-maven-central")
             it.testLogging { showStandardStreams = true }
+            // A test that hangs fails the build instead of holding it for hours
+            it.timeout.set(java.time.Duration.ofMinutes(20))
         }
     }
 
