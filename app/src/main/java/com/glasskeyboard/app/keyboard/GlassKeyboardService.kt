@@ -140,8 +140,6 @@ class GlassKeyboardService : InputMethodService(), Actions, PanelHost {
     private fun restyle() {
         val v = view ?: return
         load()
-        // Day and night themes: putting one back changes the settings, which brings us here again
-        if (prefs.syncDayNight(Look.isDark(this, prefs))) return
         val look = Look.of(this, prefs)
         v.setLook(look)
         v.setKeys(lang = typist.lang, languageCount = prefs.languageList.size)

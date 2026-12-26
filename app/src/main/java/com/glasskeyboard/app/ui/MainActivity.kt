@@ -80,6 +80,7 @@ import com.glasskeyboard.app.BuildConfig
 import com.glasskeyboard.app.core.UpdateJob
 import com.glasskeyboard.app.core.UpdateState
 import com.glasskeyboard.app.core.Updater
+import com.glasskeyboard.app.data.Packs
 import com.glasskeyboard.app.data.Prefs
 import com.glasskeyboard.app.data.StickerStore
 import com.glasskeyboard.app.engine.Languages
@@ -110,11 +111,10 @@ class MainActivity : ComponentActivity() {
             val v by p.version.collectAsState()
             val dark = remember(v, resumed.intValue) { Look.isDark(this, p) }
             LaunchedEffect(dark) {
-                p.syncDayNight(dark)
                 val s = if (dark) SystemBarStyle.dark(0) else SystemBarStyle.light(0, 0)
                 enableEdgeToEdge(s, s)
             }
-            val seed = remember(v, dark) { Look(this, p, dark).accent }
+            val seed = remember(v, dark) { Look.of(this, p).accent }
             GlassTheme(dark, p.colorSource == 1, seed, p.pitchBlack) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) { Pages(p, v, page.value, { page.value = it }, resumed.intValue, updater) }
             }
@@ -143,13 +143,18 @@ private val WITH_PREVIEW = setOf("theme", "keys", "space", "icons", "layout")
 private fun Pages(p: Prefs, version: Int, page: String, go: (String) -> Unit, resumed: Int, updater: Updater) {
     val adding = page == "add_sticker" || page == "add_gif"
     val now = if (adding) "stickers" else page
+    // With separate light and dark looks: which one the look pages change
+    val ctx = LocalContext.current
+    var editDark by remember { mutableStateOf(Look.isDark(ctx, p)) }
+    val edit = if (p.split && editDark) p.night else p
     BackHandler(now != "") { go("") }
     Column(Modifier.fillMaxSize().statusBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth().height(58.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             if (now != "") IconButton({ go("") }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") } else Spacer(Modifier.size(14.dp))
             Text(TITLES[now] ?: "", style = MaterialTheme.typography.titleLarge)
         }
-        if (now in WITH_PREVIEW) Preview(p, version)
+        if (now in WITH_PREVIEW) Preview(edit, if (p.split) editDark else null, version)
+        if (now in WITH_PREVIEW && p.split) ChoiceRow(null, listOf(false to "Light look", true to "Dark look"), editDark) { editDark = it }
         AnimatedContent(now, Modifier.weight(1f), transitionSpec = { (fadeIn(tween(240)) + slideInVertically(tween(240)) { it / 60 }) togetherWith fadeOut(tween(120)) }, label = "page") { at ->
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().navigationBarsPadding().padding(bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Column(Modifier.widthIn(max = 640.dp)) {
@@ -157,13 +162,13 @@ private fun Pages(p: Prefs, version: Int, page: String, go: (String) -> Unit, re
                     version.let { _ ->
                         when (at) {
                             "" -> Home(p, go, resumed, updater)
-                            "theme" -> ThemePage(p)
-                            "keys" -> KeysPage(p)
-                            "space" -> SpacePage(p)
-                            "icons" -> IconsPage(p)
+                            "theme" -> ThemePage(edit)
+                            "keys" -> KeysPage(edit)
+                            "space" -> SpacePage(edit)
+                            "icons" -> IconsPage(edit)
                             "languages" -> LanguagesPage(p)
                             "typing" -> TypingPage(p)
-                            "layout" -> LayoutPage(p)
+                            "layout" -> LayoutPage(edit)
                             "feel" -> FeelPage(p)
                             "clipboard" -> ClipboardPage(p)
                             "stickers" -> StickersPage(if (adding) page else null) { go("stickers") }
@@ -195,11 +200,11 @@ private object NoActions : Actions {
 
 /** The real keyboard, a little smaller, following every change. */
 @Composable
-private fun Preview(p: Prefs, version: Int) {
+private fun Preview(p: Prefs, dark: Boolean?, version: Int) {
     val shape = RoundedCornerShape(24.dp)
     Box(Modifier.padding(horizontal = 40.dp, vertical = 4.dp).widthIn(max = 420.dp).clip(shape).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)) {
         AndroidView({ KeyboardView(it, NoActions) }, Modifier.fillMaxWidth()) { v ->
-            version.let { _ -> v.setLook(Look.of(v.context, p)); v.setKeys(lang = Languages[p.language], languageCount = p.languageList.size) }
+            version.let { _ -> v.setLook(if (dark == null) Look.of(v.context, p) else Look(v.context, p, dark)); v.setKeys(lang = Languages[p.language], languageCount = p.languageList.size) }
         }
     }
 }
@@ -282,20 +287,24 @@ private val WHEN = listOf(0 to "Light and dark", 1 to "Light only", 2 to "Dark o
 @Composable
 private fun ThemePage(p: Prefs) {
     val c = LocalContext.current
-    val dark = Look.isDark(c, p)
+    // The look being changed: the dark one, the light one, or whichever the phone shows
+    val dark = if (p.isNight) true else if (p.split) false else Look.isDark(c, p)
     val photo = picturePicker(1600, false, { p.photoFile }) { p.photo = true; p.pitchBlack = false; p.touch() }
     Group("Mode") {
         row { ChoiceRow(null, listOf(0 to "Follow phone", 1 to "Light", 2 to "Dark"), p.mode) { p.mode = it } }
         row { SwitchRow(null, "Pitch black in dark", "A fully black background, best on OLED screens", p.pitchBlack) { p.pitchBlack = it } }
         if (p.pitchBlack) row { SwitchRow(null, "Black keys", "Keys black too, with no tint. Their border shows where they are (Keys → Border)", p.blackKeys) { p.blackKeys = it } }
     }
-    Group("Day and night") {
-        row { SwitchRow(Icons.Rounded.Brightness4, "Change with day and night", "The day theme when your phone is light, the night theme when it is dark (Mode: Follow phone). Changes you make go with the theme in use.", p.dayNight) { p.dayNight = it } }
-        row { LinkRow(Icons.Rounded.LightMode, "Save as day theme", if (p.hasTheme("day")) "Saved. Tap to save the look you have now instead" else "Saves the whole look as it is now") { p.saveTheme("day"); Toast.makeText(c, "Day theme saved", Toast.LENGTH_SHORT).show() } }
-        row { LinkRow(Icons.Rounded.DarkMode, "Save as night theme", if (p.hasTheme("night")) "Saved. Tap to save the look you have now instead" else "Saves the whole look as it is now") { p.saveTheme("night"); Toast.makeText(c, "Night theme saved", Toast.LENGTH_SHORT).show() } }
-        if (p.hasTheme("day")) row { LinkRow(Icons.Rounded.WbSunny, "Use the day theme now", null) { p.applyTheme("day") } }
-        if (p.hasTheme("night")) row { LinkRow(Icons.Rounded.NightsStay, "Use the night theme now", null) { p.applyTheme("night") } }
+    Group("Light and dark") {
+        row {
+            SwitchRow(Icons.Rounded.Brightness4, "Separate light and dark looks", "Everything on Theme, Keys, Space bar, Icons and the top bar can be different in dark mode. Choose Light look or Dark look above the settings.", p.split) { on ->
+                // The dark look starts as a copy of the light one
+                if (on && !p.sp.getBoolean("night_made", false)) { p.day.copyLook(p.day.night); p.sp.edit().putBoolean("night_made", true).apply() }
+                p.split = on
+            }
+        }
     }
+    Group("Theme packs") { row { PackList(p) } }
     Group("Background") {
         row {
             FlowRow(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -690,6 +699,49 @@ private fun ToolsRow(p: Prefs) {
                     Text(com.glasskeyboard.app.keyboard.Toolbar.names[id] ?: id, Modifier.padding(start = 6.dp), color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyMedium)
                 }
             }
+        }
+    }
+}
+
+/** Saved theme packs: light and dark looks together. Tap one to use it; share it as a file; import one. */
+@Composable
+private fun PackList(p: Prefs) {
+    val c = LocalContext.current
+    var changed by remember { mutableIntStateOf(0) }
+    val packs = remember(changed) { Packs.list(c) }
+    var sending by remember { mutableStateOf<Packs.Pack?>(null) }
+    val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        val pk = sending ?: return@rememberLauncherForActivityResult
+        if (uri != null) runCatching { c.contentResolver.openOutputStream(uri)!!.use { it.write(pk.file.readBytes()) } }
+            .onSuccess { Toast.makeText(c, "Exported", Toast.LENGTH_SHORT).show() }.onFailure { Toast.makeText(c, "Could not save the file", Toast.LENGTH_SHORT).show() }
+        sending = null
+    }
+    val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val pack = runCatching { c.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() } }.getOrNull()?.let { Packs.parse(it) }
+        if (pack == null) { Toast.makeText(c, "That is not a Glass Keyboard theme pack", Toast.LENGTH_SHORT).show(); return@rememberLauncherForActivityResult }
+        val saved = Packs.save(c, pack)
+        p.applyPack(pack); changed++
+        Toast.makeText(c, "${saved.name} is in use", Toast.LENGTH_SHORT).show()
+    }
+    Column {
+        LinkRow(Icons.Rounded.Save, "Save as a theme pack", "Your light and dark looks together. Pictures and your own font stay on this phone.") {
+            val saved = Packs.save(c, p.packJson(Packs.nextName(c))); changed++
+            Toast.makeText(c, "Saved as ${saved.name}", Toast.LENGTH_SHORT).show()
+        }
+        LinkRow(Icons.Rounded.FileOpen, "Import a theme pack", "A .json file exported from Glass Keyboard") { open.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }
+        for (pk in packs) Row(
+            Modifier.fillMaxWidth().clickable { Packs.read(pk)?.let { p.applyPack(it); Toast.makeText(c, "${pk.name} is in use: its light look in light mode, its dark look in dark mode", Toast.LENGTH_SHORT).show() } }
+                .padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Rounded.Palette, null, Modifier.padding(end = 14.dp), tint = MaterialTheme.colorScheme.primary)
+            Column(Modifier.weight(1f)) {
+                Text(pk.name, style = MaterialTheme.typography.bodyLarge)
+                Text("Tap to use for light and dark", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            }
+            IconButton({ sending = pk; create.launch(pk.name + ".json") }) { Icon(Icons.Rounded.Share, "Export ${pk.name}") }
+            IconButton({ Packs.delete(pk); changed++ }) { Icon(Icons.Rounded.Delete, "Delete ${pk.name}") }
         }
     }
 }

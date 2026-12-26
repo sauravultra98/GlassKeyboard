@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.11.0
+
+- **Separate light and dark looks**: every setting on Theme, Keys, Space bar, Icons and the top bar can be different in dark mode, pictures too. Turn it on in Theme → Light and dark, then choose Light look or Dark look above the settings
+- **Theme packs**: save your light and dark looks together as a pack, tap a pack to use it, export it as a file to share and import packs from others. The day and night themes of 1.10 become a pack called "My day and night"
+
 ## v1.10.0
 
 - **Day and night themes**: save the whole look as a day theme and a night theme; the keyboard changes between them when your phone turns light or dark (Settings → Theme → Day and night)

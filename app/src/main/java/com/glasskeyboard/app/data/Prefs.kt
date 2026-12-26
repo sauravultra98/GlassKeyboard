@@ -10,11 +10,21 @@ import kotlin.properties.ReadWriteProperty
 import kotlin.reflect.KProperty
 
 /** Every choice the user can make. The keyboard and the settings app share one instance; [version] goes up on each change. */
-class Prefs private constructor(context: Context) {
-    val sp: SharedPreferences = context.getSharedPreferences("glass", Context.MODE_PRIVATE)
-    private val _version = MutableStateFlow(0)
+class Prefs private constructor(context: Context, private val base: Prefs? = null) {
+    val sp: SharedPreferences = base?.sp ?: context.getSharedPreferences("glass", Context.MODE_PRIVATE)
+    private val _version: MutableStateFlow<Int> = base?._version ?: MutableStateFlow(0)
     val version: StateFlow<Int> = _version
     private val dir = File(context.filesDir, "pics")
+
+    /** This is the dark look (with [split] on): its look values are kept under their own names, the rest is shared. */
+    val isNight get() = base != null
+    private fun key(k: String) = if (base != null && k in LOOK_SET) "n_$k" else k
+    /** The dark look's values; the same as this one until [split] is turned on. */
+    val night: Prefs by lazy { if (base != null) this else Prefs(context, this) }
+    /** The light look, from either. */
+    val day: Prefs get() = base ?: this
+    /** The values to draw with in light or dark. */
+    fun forDark(dark: Boolean): Prefs = if (dark && day.split) day.night else day
 
     // Theme
     var mode by int("mode", 0)                      // 0 phone, 1 light, 2 dark
@@ -42,7 +52,7 @@ class Prefs private constructor(context: Context) {
     var roundness by int("roundness", 53)
     var glassWhen by int("glass_when", 0)         // glass in 0 light and dark, 1 light only, 2 dark only
     var depthWhen by int("depth_when", 0)         // 3D depth in the same way
-    var dayNight by bool("day_night", false)       // the saved day theme when the phone is light, the night theme when dark
+    var split by bool("split", false)             // a look of its own for dark mode (see [night])
     var glassOn by bool("glass_on", true)           // off = solid keys, nothing shows through
     var blackKeys by bool("black_keys", false)      // with pitch black: keys black too, no tint
     var glass by int("glass", 45)
@@ -127,21 +137,23 @@ class Prefs private constructor(context: Context) {
 
     val languageList: List<String> get() = languages.split(",").filter { Languages.has(it) }.ifEmpty { listOf("en") }
 
-    val photoFile get() = File(dir, "background.jpg")
-    val logoFile get() = File(dir, "logo.png")
-    val spaceFile get() = File(dir, "space.jpg")
-    val fontFile get() = File(dir, "font.ttf")
+    private val tag get() = if (isNight) "-dark" else ""
+    val photoFile get() = File(dir, "background$tag.jpg")
+    val logoFile get() = File(dir, "logo$tag.png")
+    val spaceFile get() = File(dir, "space$tag.jpg")
+    val fontFile get() = File(dir, "font$tag.ttf")
+    private val files get() = listOf(photoFile, logoFile, spaceFile, fontFile)
 
     /** For changes that are not a value here, like a new picture in the same file. */
     fun touch() { _version.value++; changes.intValue++ }
 
     /** Read by every value, so a settings screen that shows one is drawn again when anything changes.
      *  (Compose skips a screen whose only input is this same Prefs object, so the reads must tell it.) */
-    private val changes = androidx.compose.runtime.mutableIntStateOf(0)
+    private val changes: androidx.compose.runtime.MutableIntState = base?.changes ?: androidx.compose.runtime.mutableIntStateOf(0)
 
     fun resetLook() {
         sp.edit().apply {
-            LOOK.forEach { remove(it) }
+            LOOK.forEach { remove(key(it)) }
         }.apply()
         touch()
     }
@@ -150,52 +162,76 @@ class Prefs private constructor(context: Context) {
         override fun getValue(thisRef: Any?, property: KProperty<*>): T { changes.intValue; return get() }
         override fun setValue(thisRef: Any?, property: KProperty<*>, value: T) { if (get() != value) { set(value); touch() } }
     }
-    private fun int(k: String, d: Int) = pref({ sp.getInt(k, d) }, { sp.edit().putInt(k, it).apply() })
-    private fun bool(k: String, d: Boolean) = pref({ sp.getBoolean(k, d) }, { sp.edit().putBoolean(k, it).apply() })
-    private fun string(k: String, d: String) = pref({ sp.getString(k, d) ?: d }, { sp.edit().putString(k, it).apply() })
+    private fun int(k: String, d: Int) = pref({ sp.getInt(key(k), d) }, { sp.edit().putInt(key(k), it).apply() })
+    private fun bool(k: String, d: Boolean) = pref({ sp.getBoolean(key(k), d) }, { sp.edit().putBoolean(key(k), it).apply() })
+    private fun string(k: String, d: String) = pref({ sp.getString(key(k), d) ?: d }, { sp.edit().putString(key(k), it).apply() })
 
-    // ---- Day and night themes: the whole look saved twice, put back when the phone turns light or dark ----
+    // ---- Whole looks: copied, saved in theme packs, put back ----------------------------------------------
 
-    fun hasTheme(slot: String) = sp.contains("theme_$slot")
-
-    fun saveTheme(slot: String) {
+    /** This look's values, by their plain names, each with its kind in front (i, b, f, l, s). */
+    fun lookJson(): org.json.JSONObject {
         val o = org.json.JSONObject()
-        for ((k, v) in sp.all) if (k in LOOK) o.put(k, when (v) { is Int -> "i$v"; is Boolean -> "b$v"; is Float -> "f$v"; is Long -> "l$v"; else -> "s$v" })
-        sp.edit().putString("theme_$slot", o.toString()).putString("theme_applied", slot).apply()
-        touch()
+        val all = sp.all
+        for (k in LOOK) all[key(k)]?.let { v -> o.put(k, when (v) { is Int -> "i$v"; is Boolean -> "b$v"; is Float -> "f$v"; is Long -> "l$v"; else -> "s$v" }) }
+        return o
     }
 
-    fun applyTheme(slot: String) {
-        val o = runCatching { org.json.JSONObject(sp.getString("theme_$slot", null) ?: return) }.getOrNull() ?: return
+    /** Puts a whole look in place of this one; what it does not have goes back to the start. */
+    fun loadLook(o: org.json.JSONObject, touch: Boolean = true) {
         sp.edit().apply {
-            LOOK.forEach { remove(it) }
+            LOOK.forEach { remove(key(it)) }
             for (k in o.keys()) {
-                val s = o.getString(k); val v = s.drop(1)
-                when (s[0]) { 'i' -> putInt(k, v.toInt()); 'b' -> putBoolean(k, v.toBoolean()); 'f' -> putFloat(k, v.toFloat()); 'l' -> putLong(k, v.toLong()); else -> putString(k, v) }
+                if (k !in LOOK_SET) continue
+                val s = o.optString(k); if (s.isEmpty()) continue
+                val v = s.drop(1)
+                runCatching { when (s[0]) { 'i' -> putInt(key(k), v.toInt()); 'b' -> putBoolean(key(k), v.toBoolean()); 'f' -> putFloat(key(k), v.toFloat()); 'l' -> putLong(key(k), v.toLong()); else -> putString(key(k), v) } }
             }
-            putString("theme_applied", slot)
         }.commit()
+        if (touch) touch()
+    }
+
+    /** Copies this look and its pictures to [to]. */
+    fun copyLook(to: Prefs) {
+        to.loadLook(lookJson(), false)
+        files.zip(to.files).forEach { (a, b) -> if (a.exists()) runCatching { a.copyTo(b, true) } else b.delete() }
         touch()
     }
 
-    /** With day and night on: changes made since keep going with the theme they were made in, then the other one comes. */
-    fun syncDayNight(dark: Boolean): Boolean {
-        if (!dayNight) return false
-        val slot = if (dark) "night" else "day"
-        val now = sp.getString("theme_applied", "") ?: ""
-        if (now == slot || !hasTheme(slot)) return false
-        if (now.isNotEmpty()) saveTheme(now)
-        applyTheme(slot)
-        return true
+    /** Light and dark looks as one theme pack. */
+    fun packJson(name: String): org.json.JSONObject = org.json.JSONObject().apply {
+        put("glassKeyboardPack", 1); put("name", name)
+        put("light", day.lookJson()); put("dark", if (day.split) day.night.lookJson() else day.lookJson())
+    }
+
+    /** Uses a theme pack: its light look for light mode, its dark look for dark mode. */
+    fun applyPack(o: org.json.JSONObject) {
+        val light = o.optJSONObject("light") ?: return
+        day.loadLook(light, false)
+        day.night.loadLook(o.optJSONObject("dark") ?: light, false)
+        sp.edit().putBoolean("split", true).commit()
+        touch()
+    }
+
+    /** The day and night themes of 1.10 become a theme pack. */
+    private fun migrate(context: Context) {
+        val d = sp.getString("theme_day", null); val n = sp.getString("theme_night", null)
+        if (d == null && n == null) return
+        runCatching {
+            val pack = org.json.JSONObject().apply { put("glassKeyboardPack", 1); put("name", "My day and night"); put("light", org.json.JSONObject(d ?: n!!)); put("dark", org.json.JSONObject(n ?: d!!)) }
+            Packs.save(context, pack)
+            if (sp.getBoolean("day_night", false)) applyPack(pack)
+        }
+        sp.edit().remove("theme_day").remove("theme_night").remove("theme_applied").remove("day_night").apply()
     }
 
     companion object {
-        /** Everything that makes up the look, for reset and for the saved day and night themes. */
+        /** Everything that makes up the look: reset, the dark look and theme packs work with these. */
         val LOOK = listOf("preset", "color_source", "accent", "accent_sat", "bar_buttons", "bar_fill", "bar_fill_centre", "tint", "accent_only", "monet_style", "monet_tint", "monet_level", "monet_accent", "pitch_black", "glow", "photo", "photo_dim", "photo_blur", "plain", "plain_light", "plain_dark", "key_dark", "key_black", "space_round", "key_light", "round_accent", "badge_style", "icon_size", "shape", "roundness", "glass_on", "glass_when", "depth_when", "black_keys", "glass", "frost",
                 "shine", "border", "border_color", "border_alpha", "border_style", "border_on", "shadow", "depth", "gap", "height", "key_color", "text_color", "special", "font", "font_size", "font_bold", "bottom_space",
-                "logo", "logo_text", "logo_color", "badge", "space_fill", "space_color", "icons")
+                "logo", "logo_text", "logo_color", "badge", "space_fill", "space_color", "icons", "bar_style")
+        private val LOOK_SET = LOOK.toHashSet()
 
         @Volatile private var it: Prefs? = null
-        fun get(context: Context): Prefs = it ?: synchronized(this) { it ?: Prefs(context.applicationContext).also { p -> it = p } }
+        fun get(context: Context): Prefs = it ?: synchronized(this) { it ?: Prefs(context.applicationContext).also { p -> it = p; p.migrate(context.applicationContext) } }
     }
 }
