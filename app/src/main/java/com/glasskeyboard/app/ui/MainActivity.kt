@@ -291,9 +291,9 @@ private fun ThemePage(p: Prefs) {
     val dark = if (p.isNight) true else if (p.split) false else Look.isDark(c, p)
     val photo = picturePicker(1600, false, { p.photoFile }) { p.photo = true; p.pitchBlack = false; p.touch() }
     Group("Mode") {
-        row { ChoiceRow(null, listOf(0 to "Follow phone", 1 to "Light", 2 to "Dark"), p.mode) { p.mode = it } }
-        row { SwitchRow(null, "Pitch black in dark", "A fully black background, best on OLED screens", p.pitchBlack) { p.pitchBlack = it } }
-        if (p.pitchBlack) row { SwitchRow(null, "Black keys", "Keys black too, with no tint. Their border shows where they are (Keys → Border)", p.blackKeys) { p.blackKeys = it } }
+        row { ChoiceRow(null, listOf(0 to "Follow phone", 1 to "Light", 2 to "Dark"), p.mode, reset = p.resetFor("mode")) { p.mode = it } }
+        row { SwitchRow(null, "Pitch black in dark", "A fully black background, best on OLED screens", p.pitchBlack, reset = p.resetFor("pitchBlack")) { p.pitchBlack = it } }
+        if (p.pitchBlack) row { SwitchRow(null, "Black keys", "Keys black too, with no tint. Their border shows where they are (Keys → Border)", p.blackKeys, reset = p.resetFor("blackKeys")) { p.blackKeys = it } }
     }
     Group("Light and dark") {
         row {
@@ -322,32 +322,32 @@ private fun ThemePage(p: Prefs) {
             }
         }
         row { LinkRow(Icons.Rounded.Image, "My photo", if (p.photoFile.exists()) "Tap to choose another" else "Put a picture behind the keys") { photo() } }
-        if (p.photoFile.exists()) row { SwitchRow(null, "Show the photo", null, p.photo) { p.photo = it } }
+        if (p.photoFile.exists()) row { SwitchRow(null, "Show the photo", null, p.photo, reset = p.resetFor("photo")) { p.photo = it } }
         if (p.photoFile.exists()) row { LinkRow(Icons.Rounded.Delete, "Remove the photo", null) { p.photoFile.delete(); p.photo = false; p.touch() } }
         if (p.photo) {
-            row { SliderRow("Photo blur", p.photoBlur) { p.photoBlur = it } }
-            row { SliderRow(if (dark) "Darken the photo" else "Lighten the photo", p.photoDim, 0..90) { p.photoDim = it } }
+            row { SliderRow("Photo blur", p.photoBlur, reset = p.resetFor("photoBlur")) { p.photoBlur = it } }
+            row { SliderRow(if (dark) "Darken the photo" else "Lighten the photo", p.photoDim, 0..90, reset = p.resetFor("photoDim")) { p.photoDim = it } }
         } else {
-            row { SwitchRow(null, "Plain colour", "One colour behind the keys instead of the soft glows", p.plain) { p.plain = it } }
+            row { SwitchRow(null, "Plain colour", "One colour behind the keys instead of the soft glows", p.plain, reset = p.resetFor("plain")) { p.plain = it } }
             if (p.plain) {
-                row { ColourRow("In light mode", p.plainLight, false, "White, light grey or any colour") { p.plainLight = it } }
-                row { ColourRow("In dark mode", p.plainDark, false, "Black, dark grey or any colour") { p.plainDark = it } }
-            } else row { SliderRow("Glow", p.glow, hint = "The soft colours behind the glass") { p.glow = it } }
+                row { ColourRow("In light mode", p.plainLight, false, "White, light grey or any colour", reset = p.resetFor("plainLight")) { p.plainLight = it } }
+                row { ColourRow("In dark mode", p.plainDark, false, "Black, dark grey or any colour", reset = p.resetFor("plainDark")) { p.plainDark = it } }
+            } else row { SliderRow("Glow", p.glow, hint = "The soft colours behind the glass", reset = p.resetFor("glow")) { p.glow = it } }
         }
     }
     Group("Colour") {
-        row { ChoiceRow("Colour from", listOf(0 to "The theme", 1 to "Wallpaper (Monet)", 2 to "My own"), p.colorSource) { p.colorSource = it } }
-        if (p.colorSource == 2) row { ColourRow("My colour", p.accent, false) { p.accent = it } }
-        if (p.colorSource == 0) row { SwitchRow(null, "Monet tint", "Lean any theme to your wallpaper's colours", p.monetTint) { p.monetTint = it } }
+        row { ChoiceRow("Colour from", listOf(0 to "The theme", 1 to "Wallpaper (Monet)", 2 to "My own"), p.colorSource, reset = p.resetFor("colorSource")) { p.colorSource = it } }
+        if (p.colorSource == 2) row { ColourRow("My colour", p.accent, false, reset = p.resetFor("accent")) { p.accent = it } }
+        if (p.colorSource == 0) row { SwitchRow(null, "Monet tint", "Lean any theme to your wallpaper's colours", p.monetTint, reset = p.resetFor("monetTint")) { p.monetTint = it } }
         if (p.colorSource == 0 && p.monetTint) {
-            row { SliderRow("Tint level", p.monetLevel, hint = "How far the theme leans to the wallpaper") { p.monetLevel = it } }
-            row { SwitchRow(null, "Monet coloured keys", "Off keeps the theme's own colour on shift, enter and the rest", p.monetAccent) { p.monetAccent = it } }
+            row { SliderRow("Tint level", p.monetLevel, hint = "How far the theme leans to the wallpaper", reset = p.resetFor("monetLevel")) { p.monetLevel = it } }
+            row { SwitchRow(null, "Monet coloured keys", "Off keeps the theme's own colour on shift, enter and the rest", p.monetAccent, reset = p.resetFor("monetAccent")) { p.monetAccent = it } }
         }
-        row { SliderRow("Coloured keys saturation", p.accentSat, 0..150, "0 is grey, 100 as picked, above 100 more vivid") { p.accentSat = it } }
-        if (p.colorSource != 0) row { ChoiceRow("Colour goes on", listOf(true to "Coloured keys only", false to "The whole keyboard"), p.accentOnly) { p.accentOnly = it } }
+        row { SliderRow("Coloured keys saturation", p.accentSat, 0..150, "0 is grey, 100 as picked, above 100 more vivid", reset = p.resetFor("accentSat")) { p.accentSat = it } }
+        if (p.colorSource != 0) row { ChoiceRow("Colour goes on", listOf(true to "Coloured keys only", false to "The whole keyboard"), p.accentOnly, reset = p.resetFor("accentOnly")) { p.accentOnly = it } }
         if (p.colorSource == 1 && !p.accentOnly && android.os.Build.VERSION.SDK_INT >= 31)
-            row { ChoiceRow("Monet colours", listOf(0 to "One colour", 1 to "Full palette"), p.monetStyle, "Full palette uses all of your wallpaper's colours for the glows") { p.monetStyle = it } }
-        if (p.colorSource != 0 && !p.accentOnly) row { SliderRow("Intensity", p.tint, hint = "How strongly the colour fills the keyboard") { p.tint = it } }
+            row { ChoiceRow("Monet colours", listOf(0 to "One colour", 1 to "Full palette"), p.monetStyle, "Full palette uses all of your wallpaper's colours for the glows", reset = p.resetFor("monetStyle")) { p.monetStyle = it } }
+        if (p.colorSource != 0 && !p.accentOnly) row { SliderRow("Intensity", p.tint, hint = "How strongly the colour fills the keyboard", reset = p.resetFor("tint")) { p.tint = it } }
     }
     Group(null) { row { LinkRow(Icons.Rounded.RestartAlt, "Reset the look", "Theme, keys, space bar and icons back to the start") { p.resetLook() } } }
 }
@@ -355,55 +355,55 @@ private fun ThemePage(p: Prefs) {
 @Composable
 private fun KeysPage(p: Prefs) {
     Group("Shape") {
-        row { ChoiceRow(null, SHAPES, p.shape) { p.shape = it } }
-        if (p.shape in listOf("rounded", "squircle", "leaf", "cut")) row { SliderRow("Roundness", p.roundness) { p.roundness = it } }
-        row { SwitchRow(null, "Round coloured keys", "Shift, delete, enter and the others fully round", p.roundAccent) { p.roundAccent = it } }
-        row { SliderRow("Space between keys", p.gap) { p.gap = it } }
-        row { ChoiceRow("Keyboard height", HEIGHTS, HEIGHTS.minByOrNull { kotlin.math.abs(it.first - p.height) }!!.first) { p.height = it } }
-        row { SliderRow("Fine height", p.height, 75..140) { p.height = it } }
-        row { SliderRow("Space under the keyboard", p.bottomSpace, 0..60, unit = " dp") { p.bottomSpace = it } }
+        row { ChoiceRow(null, SHAPES, p.shape, reset = p.resetFor("shape")) { p.shape = it } }
+        if (p.shape in listOf("rounded", "squircle", "leaf", "cut")) row { SliderRow("Roundness", p.roundness, reset = p.resetFor("roundness")) { p.roundness = it } }
+        row { SwitchRow(null, "Round coloured keys", "Shift, delete, enter and the others fully round", p.roundAccent, reset = p.resetFor("roundAccent")) { p.roundAccent = it } }
+        row { SliderRow("Space between keys", p.gap, reset = p.resetFor("gap")) { p.gap = it } }
+        row { ChoiceRow("Keyboard height", HEIGHTS, HEIGHTS.minByOrNull { kotlin.math.abs(it.first - p.height) }!!.first, reset = p.resetFor("height")) { p.height = it } }
+        row { SliderRow("Fine height", p.height, 75..140, reset = p.resetFor("height")) { p.height = it } }
+        row { SliderRow("Space under the keyboard", p.bottomSpace, 0..60, unit = " dp", reset = p.resetFor("bottomSpace")) { p.bottomSpace = it } }
     }
     Group("Glass") {
-        row { SwitchRow(null, "Glass effect", "Off makes the keys solid, with nothing showing through", p.glassOn) { p.glassOn = it } }
+        row { SwitchRow(null, "Glass effect", "Off makes the keys solid, with nothing showing through", p.glassOn, reset = p.resetFor("glassOn")) { p.glassOn = it } }
         if (p.glassOn) {
-            row { ChoiceRow("Glass in", WHEN, p.glassWhen) { p.glassWhen = it } }
-            row { SliderRow("Glass level", p.glass, hint = "How much of the background shows through") { p.glass = it } }
-            row { SliderRow("Frost level", p.frost, hint = "How blurred and milky the glass is") { p.frost = it } }
+            row { ChoiceRow("Glass in", WHEN, p.glassWhen, reset = p.resetFor("glassWhen")) { p.glassWhen = it } }
+            row { SliderRow("Glass level", p.glass, hint = "How much of the background shows through", reset = p.resetFor("glass")) { p.glass = it } }
+            row { SliderRow("Frost level", p.frost, hint = "How blurred and milky the glass is", reset = p.resetFor("frost")) { p.frost = it } }
         }
-        row { SliderRow("Shine", p.shine, hint = "Light along the edges") { p.shine = it } }
-        row { SliderRow("Depth", p.depth, hint = "How thick and raised the glass looks") { p.depth = it } }
-        if (p.depth > 0) row { ChoiceRow("3D in", WHEN, p.depthWhen) { p.depthWhen = it } }
-        row { SliderRow("Shadow", p.shadow) { p.shadow = it } }
+        row { SliderRow("Shine", p.shine, hint = "Light along the edges", reset = p.resetFor("shine")) { p.shine = it } }
+        row { SliderRow("Depth", p.depth, hint = "How thick and raised the glass looks", reset = p.resetFor("depth")) { p.depth = it } }
+        if (p.depth > 0) row { ChoiceRow("3D in", WHEN, p.depthWhen, reset = p.resetFor("depthWhen")) { p.depthWhen = it } }
+        row { SliderRow("Shadow", p.shadow, reset = p.resetFor("shadow")) { p.shadow = it } }
     }
     Group("Border") {
         row {
             SliderRow("Thickness", p.border, -100..200, "Steps of 0.04 dp: very thin outlines below 1 dp. Below 0 the light along the edges fades too, down to no edge at all.",
-                format = { if (it < 0) "no edge ${-it}%" else "%.2f dp".format(it * .04f) }) { p.border = it }
+                format = { if (it < 0) "no edge ${-it}%" else "%.2f dp".format(it * .04f) }, reset = p.resetFor("border")) { p.border = it }
         }
-        row { SliderRow("Fine thickness", p.border.coerceIn(0, 25), 0..25, "For hairline outlines between 0 and 1 dp", format = { "%.2f dp".format(it * .04f) }) { p.border = it } }
+        row { SliderRow("Fine thickness", p.border.coerceIn(0, 25), 0..25, "For hairline outlines between 0 and 1 dp", format = { "%.2f dp".format(it * .04f) }, reset = p.resetFor("border")) { p.border = it } }
         if (p.border > 0) {
-            row { ChoiceRow("Style", listOf(0 to "Glass edge", 1 to "Solid line", 2 to "Glow"), p.borderStyle) { p.borderStyle = it } }
-            row { ChoiceRow("On", listOf(0 to "Every key", 1 to "Letter keys", 2 to "Coloured keys"), p.borderOn) { p.borderOn = it } }
-            row { SliderRow("Strength", p.borderAlpha) { p.borderAlpha = it } }
-            row { ColourRow("Border colour", p.borderColor, true, if (p.borderStyle == 2) "Automatic uses the theme colour" else null) { p.borderColor = it } }
+            row { ChoiceRow("Style", listOf(0 to "Glass edge", 1 to "Solid line", 2 to "Glow"), p.borderStyle, reset = p.resetFor("borderStyle")) { p.borderStyle = it } }
+            row { ChoiceRow("On", listOf(0 to "Every key", 1 to "Letter keys", 2 to "Coloured keys"), p.borderOn, reset = p.resetFor("borderOn")) { p.borderOn = it } }
+            row { SliderRow("Strength", p.borderAlpha, reset = p.resetFor("borderAlpha")) { p.borderAlpha = it } }
+            row { ColourRow("Border colour", p.borderColor, true, if (p.borderStyle == 2) "Automatic uses the theme colour" else null, reset = p.resetFor("borderColor")) { p.borderColor = it } }
         }
     }
     Group("Colours") {
-        row { ChoiceRow("Shift, delete, enter", listOf(0 to "Filled", 1 to "Tinted glass", 2 to "Like the others"), p.special) { p.special = it } }
-        row { ColourRow("Key colour", p.keyColor, true) { p.keyColor = it } }
+        row { ChoiceRow("Shift, delete, enter", listOf(0 to "Filled", 1 to "Tinted glass", 2 to "Like the others"), p.special, reset = p.resetFor("special")) { p.special = it } }
+        row { ColourRow("Key colour", p.keyColor, true, reset = p.resetFor("keyColor")) { p.keyColor = it } }
         if (p.keyColor == 0) {
-            row { SliderRow("Key darkness in dark mode", p.keyDark, hint = "100 is black. Works with pitch black too") { p.keyDark = it } }
-            if (p.pitchBlack && p.blackKeys) row { SliderRow("Black keys darkness", p.keyBlack, hint = "100 is pure black") { p.keyBlack = it } }
-            row { SliderRow("Key greyness in light mode", p.keyLight, hint = "0 is white") { p.keyLight = it } }
+            row { SliderRow("Key darkness in dark mode", p.keyDark, hint = "100 is black. Works with pitch black too", reset = p.resetFor("keyDark")) { p.keyDark = it } }
+            if (p.pitchBlack && p.blackKeys) row { SliderRow("Black keys darkness", p.keyBlack, hint = "100 is pure black", reset = p.resetFor("keyBlack")) { p.keyBlack = it } }
+            row { SliderRow("Key greyness in light mode", p.keyLight, hint = "0 is white", reset = p.resetFor("keyLight")) { p.keyLight = it } }
         }
-        row { ColourRow("Letter colour", p.textColor, true) { p.textColor = it } }
+        row { ColourRow("Letter colour", p.textColor, true, reset = p.resetFor("textColor")) { p.textColor = it } }
     }
     val fontPick = fontPicker(p)
     Group("Letters") {
-        row { ChoiceRow("Font", FONTS + ("own" to "My font"), p.font, "My font: any .ttf or .otf file on your phone") { if (it == "own") fontPick() else p.font = it } }
+        row { ChoiceRow("Font", FONTS + ("own" to "My font"), p.font, "My font: any .ttf or .otf file on your phone", reset = p.resetFor("font")) { if (it == "own") fontPick() else p.font = it } }
         if (p.font == "own") row { LinkRow(Icons.Rounded.Image, "Choose another font file") { fontPick() } }
-        row { SwitchRow(null, "Bold", "Thicker letters in any font", p.fontBold) { p.fontBold = it } }
-        row { SliderRow("Size", p.fontSize, 70..135) { p.fontSize = it } }
+        row { SwitchRow(null, "Bold", "Thicker letters in any font", p.fontBold, reset = p.resetFor("fontBold")) { p.fontBold = it } }
+        row { SliderRow("Size", p.fontSize, 70..135, reset = p.resetFor("fontSize")) { p.fontSize = it } }
     }
 }
 
@@ -412,23 +412,23 @@ private fun SpacePage(p: Prefs) {
     val logo = picturePicker(512, true, { p.logoFile }) { p.logo = "picture"; p.touch() }
     val back = picturePicker(1200, false, { p.spaceFile }) { p.spaceFill = 3; p.touch() }
     Group("Logo") {
-        row { ChoiceRow(null, listOf("none" to "None", "google" to "G") + PackIcons.logos + listOf("language" to "Language", "text" to "My text", "picture" to "My picture"), p.logo) { if (it == "picture" && !p.logoFile.exists()) logo() else p.logo = it } }
+        row { ChoiceRow(null, listOf("none" to "None", "google" to "G") + PackIcons.logos + listOf("language" to "Language", "text" to "My text", "picture" to "My picture"), p.logo, reset = p.resetFor("logo")) { if (it == "picture" && !p.logoFile.exists()) logo() else p.logo = it } }
         if (p.logo == "text") row {
             var t by remember { mutableStateOf(p.logoText) }
             OutlinedTextField(t, { t = it.take(24); p.logoText = t }, Modifier.fillMaxWidth().padding(14.dp), label = { Text("Text on the space bar") }, singleLine = true)
         }
         if (p.logo == "picture") row { LinkRow(Icons.Rounded.Image, "Choose another picture") { logo() } }
         if (p.logoFile.exists()) row { LinkRow(Icons.Rounded.Delete, "Remove my picture", "Deletes it; the star comes back") { p.logoFile.delete(); if (p.logo == "picture") p.logo = "star"; p.touch() } }
-        if (p.logo != "none" && p.logo != "language") row { SwitchRow(null, if (p.logo == "google") "Round plate" else "Glass badge", "A round plate behind the logo", p.badge) { p.badge = it } }
-        if (p.badge && p.logo != "none" && p.logo != "language") row { ChoiceRow("Plate", listOf(0 to "Glass", 1 to "Filled", 2 to "Outline"), p.badgeStyle) { p.badgeStyle = it } }
-        if (p.logo != "none" && p.logo != "picture" && p.logo != "google") row { ColourRow("Logo colour", p.logoColor, true) { p.logoColor = it } }
+        if (p.logo != "none" && p.logo != "language") row { SwitchRow(null, if (p.logo == "google") "Round plate" else "Glass badge", "A round plate behind the logo", p.badge, reset = p.resetFor("badge")) { p.badge = it } }
+        if (p.badge && p.logo != "none" && p.logo != "language") row { ChoiceRow("Plate", listOf(0 to "Glass", 1 to "Filled", 2 to "Outline"), p.badgeStyle, reset = p.resetFor("badgeStyle")) { p.badgeStyle = it } }
+        if (p.logo != "none" && p.logo != "picture" && p.logo != "google") row { ColourRow("Logo colour", p.logoColor, true, reset = p.resetFor("logoColor")) { p.logoColor = it } }
     }
     Group("Shape") {
-        row { SliderRow("Corner radius", p.spaceRound, -1..100, "How round the space bar's corners are", format = { if (it < 0) "Like the keys" else "$it%" }) { p.spaceRound = it } }
+        row { SliderRow("Corner radius", p.spaceRound, -1..100, "How round the space bar's corners are", format = { if (it < 0) "Like the keys" else "$it%" }, reset = p.resetFor("spaceRound")) { p.spaceRound = it } }
     }
     Group("Background") {
-        row { ChoiceRow(null, listOf(0 to "Like the keys", 1 to "Theme colour", 2 to "My own colour", 3 to "My picture"), p.spaceFill) { if (it == 3 && !p.spaceFile.exists()) back() else p.spaceFill = it } }
-        if (p.spaceFill == 2) row { ColourRow("Space bar colour", p.spaceColor, false) { p.spaceColor = it } }
+        row { ChoiceRow(null, listOf(0 to "Like the keys", 1 to "Theme colour", 2 to "My own colour", 3 to "My picture"), p.spaceFill, reset = p.resetFor("spaceFill")) { if (it == 3 && !p.spaceFile.exists()) back() else p.spaceFill = it } }
+        if (p.spaceFill == 2) row { ColourRow("Space bar colour", p.spaceColor, false, reset = p.resetFor("spaceColor")) { p.spaceColor = it } }
         if (p.spaceFill == 3) row { LinkRow(Icons.Rounded.Image, "Choose another picture") { back() } }
         if (p.spaceFile.exists()) row { LinkRow(Icons.Rounded.Delete, "Remove the picture", "Deletes it; the space bar looks like the keys again") { p.spaceFile.delete(); if (p.spaceFill == 3) p.spaceFill = 0; p.touch() } }
     }
@@ -436,7 +436,7 @@ private fun SpacePage(p: Prefs) {
 
 @Composable
 private fun IconsPage(p: Prefs) {
-    Group("Size") { row { SliderRow("Icon size", p.iconSize, 70..150, "Icons on the keys and in the top bar") { p.iconSize = it } } }
+    Group("Size") { row { SliderRow("Icon size", p.iconSize, 70..150, "Icons on the keys and in the top bar", reset = p.resetFor("iconSize")) { p.iconSize = it } } }
     Group("Icon packs") {
         for ((id, name) in PackIcons.packs) row {
             Column(Modifier.fillMaxWidth().clickable { p.icons = id }.padding(horizontal = 18.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -460,7 +460,7 @@ private fun LanguagesPage(p: Prefs) {
         if (p.language !in n) p.language = n[0]
     }
     Text("Switch with the button in the bar, or hold the space bar.", Modifier.padding(horizontal = 22.dp, vertical = 6.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-    Group(null) { row { SwitchRow(null, "Type in all of them at once", "Suggestions and swiping from every language here that uses the same letters, like English and Hinglish", p.multiLanguage) { p.multiLanguage = it } } }
+    Group(null) { row { SwitchRow(null, "Type in all of them at once", "Suggestions and swiping from every language here that uses the same letters, like English and Hinglish", p.multiLanguage, reset = p.resetFor("multiLanguage")) { p.multiLanguage = it } } }
     Group("In use") { for (id in p.languageList) row { Languages[id].let { l -> SwitchRow(null, l.name, l.english.takeIf { it != l.name }, true) { toggle(id) } } } }
     val rest = Languages.all.filter { it.id !in p.languageList }
     if (rest.isNotEmpty()) Group("Add") { for (l in rest) row { SwitchRow(null, l.name, l.english.takeIf { it != l.name }, false) { toggle(l.id) } } }
@@ -471,26 +471,26 @@ private fun TypingPage(p: Prefs) {
     val c = LocalContext.current
     // Laid out like Gboard's Text correction and Glide typing pages
     Group("Suggestions") {
-        row { SwitchRow(Icons.Rounded.Lightbulb, "Show suggestion strip", "Words above the keys while you type", p.suggestions) { p.suggestions = it } }
+        row { SwitchRow(Icons.Rounded.Lightbulb, "Show suggestion strip", "Words above the keys while you type", p.suggestions, reset = p.resetFor("suggestions")) { p.suggestions = it } }
         if (p.suggestions) {
-            row { SwitchRow(null, "Next-word suggestions", "Words that may come next, before you type a letter", p.nextWords) { p.nextWords = it } }
-            row { SwitchRow(Icons.Rounded.EmojiEmotions, "Emoji suggestions", "Like 🍕 for pizza; tapping it adds it after the word", p.emojiSuggest) { p.emojiSuggest = it } }
+            row { SwitchRow(null, "Next-word suggestions", "Words that may come next, before you type a letter", p.nextWords, reset = p.resetFor("nextWords")) { p.nextWords = it } }
+            row { SwitchRow(Icons.Rounded.EmojiEmotions, "Emoji suggestions", "Like 🍕 for pizza; tapping it adds it after the word", p.emojiSuggest, reset = p.resetFor("emojiSuggest")) { p.emojiSuggest = it } }
         }
     }
     Group("Corrections") {
-        row { SwitchRow(Icons.Rounded.Spellcheck, "Auto-correction", "Space fixes a misspelt word; delete right after takes it back. Tap a word in your text for fixes.", p.autoCorrect) { p.autoCorrect = it } }
-        row { SwitchRow(Icons.Rounded.TextFields, "Auto-capitalization", "Capital letter at the start of sentences", p.autoCaps) { p.autoCaps = it } }
-        row { SwitchRow(null, "Auto-space after punctuation", "A space after . , ! ? by itself", p.punctSpace) { p.punctSpace = it } }
-        row { SwitchRow(Icons.Rounded.SpaceBar, "Double-space period", "Two taps on space write a full stop and a space", p.doubleSpace) { p.doubleSpace = it } }
+        row { SwitchRow(Icons.Rounded.Spellcheck, "Auto-correction", "Space fixes a misspelt word; delete right after takes it back. Tap a word in your text for fixes.", p.autoCorrect, reset = p.resetFor("autoCorrect")) { p.autoCorrect = it } }
+        row { SwitchRow(Icons.Rounded.TextFields, "Auto-capitalization", "Capital letter at the start of sentences", p.autoCaps, reset = p.resetFor("autoCaps")) { p.autoCaps = it } }
+        row { SwitchRow(null, "Auto-space after punctuation", "A space after . , ! ? by itself", p.punctSpace, reset = p.resetFor("punctSpace")) { p.punctSpace = it } }
+        row { SwitchRow(Icons.Rounded.SpaceBar, "Double-space period", "Two taps on space write a full stop and a space", p.doubleSpace, reset = p.resetFor("doubleSpace")) { p.doubleSpace = it } }
     }
     Group("Glide typing") {
-        row { SwitchRow(Icons.Rounded.Gesture, "Enable glide typing", "Slide through the letters of a word", p.swipe) { p.swipe = it } }
-        if (p.swipe) row { SwitchRow(null, "Show gesture trail", null, p.trail) { p.trail = it } }
-        row { SwitchRow(null, "Enable gesture delete", "Slide left from the delete key to delete whole words", p.deleteSwipe) { p.deleteSwipe = it } }
-        row { SwitchRow(null, "Enable gesture cursor control", "Slide along the space bar to move the cursor", p.spaceCursor) { p.spaceCursor = it } }
+        row { SwitchRow(Icons.Rounded.Gesture, "Enable glide typing", "Slide through the letters of a word", p.swipe, reset = p.resetFor("swipe")) { p.swipe = it } }
+        if (p.swipe) row { SwitchRow(null, "Show gesture trail", null, p.trail, reset = p.resetFor("trail")) { p.trail = it } }
+        row { SwitchRow(null, "Enable gesture delete", "Slide left from the delete key to delete whole words", p.deleteSwipe, reset = p.resetFor("deleteSwipe")) { p.deleteSwipe = it } }
+        row { SwitchRow(null, "Enable gesture cursor control", "Slide along the space bar to move the cursor", p.spaceCursor, reset = p.resetFor("spaceCursor")) { p.spaceCursor = it } }
     }
     Group("Learning") {
-        row { SwitchRow(Icons.Rounded.School, "Learn my words", "Stays on this phone. Never in password fields or private tabs.", p.learn) { p.learn = it } }
+        row { SwitchRow(Icons.Rounded.School, "Learn my words", "Stays on this phone. Never in password fields or private tabs.", p.learn, reset = p.resetFor("learn")) { p.learn = it } }
         row {
             LinkRow(Icons.Rounded.DeleteSweep, "Forget all learned words", "Or hold one word in the bar to forget it") {
                 File(c.filesDir, "words").listFiles()?.forEach { UserWords(it).clear() }
@@ -508,22 +508,22 @@ object Learned { @Volatile var cleared = 0 }
 @Composable
 private fun LayoutPage(p: Prefs) {
     Group("Layout") {
-        row { SwitchRow(null, "Number row", null, p.numberRow) { p.numberRow = it } }
-        row { SwitchRow(null, "Emoji key", "Next to the space bar; without it the space bar is wider", p.emojiKey) { p.emojiKey = it } }
-        row { SwitchRow(null, "Corner symbols", "Hold a key to type them, shown or not", p.hints) { p.hints = it } }
-        row { SwitchRow(null, "Letter bubble", "Shows the letter above your finger", p.popup) { p.popup = it } }
-        row { ChoiceRow("One hand", listOf(-1 to "Left", 0 to "Off", 1 to "Right"), p.oneHand) { p.oneHand = it } }
-        row { SliderRow("Hold time", p.holdMs, 180..700, "Before a held key shows its symbols", " ms") { p.holdMs = it } }
+        row { SwitchRow(null, "Number row", null, p.numberRow, reset = p.resetFor("numberRow")) { p.numberRow = it } }
+        row { SwitchRow(null, "Emoji key", "Next to the space bar; without it the space bar is wider", p.emojiKey, reset = p.resetFor("emojiKey")) { p.emojiKey = it } }
+        row { SwitchRow(null, "Corner symbols", "Hold a key to type them, shown or not", p.hints, reset = p.resetFor("hints")) { p.hints = it } }
+        row { SwitchRow(null, "Letter bubble", "Shows the letter above your finger", p.popup, reset = p.resetFor("popup")) { p.popup = it } }
+        row { ChoiceRow("One hand", listOf(-1 to "Left", 0 to "Off", 1 to "Right"), p.oneHand, reset = p.resetFor("oneHand")) { p.oneHand = it } }
+        row { SliderRow("Hold time", p.holdMs, 180..700, "Before a held key shows its symbols", " ms", reset = p.resetFor("holdMs")) { p.holdMs = it } }
     }
     Group("Top bar") {
-        row { ChoiceRow("Look", listOf(0 to "Flat, like Gboard", 1 to "Glass bar"), p.barStyle) { p.barStyle = it } }
-        row { ChoiceRow("Icon backgrounds", listOf(0 to "None", 1 to "Corners", 3 to "Centre", 2 to "All"), p.barButtons, "Corners: the grid and microphone; centre: the buttons between them") { p.barButtons = it } }
+        row { ChoiceRow("Look", listOf(0 to "Flat, like Gboard", 1 to "Glass bar"), p.barStyle, reset = p.resetFor("barStyle")) { p.barStyle = it } }
+        row { ChoiceRow("Icon backgrounds", listOf(0 to "None", 1 to "Corners", 3 to "Centre", 2 to "All"), p.barButtons, "Corners: the grid and microphone; centre: the buttons between them", reset = p.resetFor("barButtons")) { p.barButtons = it } }
         val styles = listOf(0 to "Glass", 1 to "Colour", 4 to "Tinted", 2 to "Outline", 3 to "Soft")
-        if (p.barButtons == 1 || p.barButtons == 2) row { ChoiceRow("Corner buttons", styles, p.barFill, "The grid and the microphone") { p.barFill = it } }
-        if (p.barButtons == 2 || p.barButtons == 3) row { ChoiceRow("Centre buttons", styles, p.barFillCentre, "The buttons between them") { p.barFillCentre = it } }
+        if (p.barButtons == 1 || p.barButtons == 2) row { ChoiceRow("Corner buttons", styles, p.barFill, "The grid and the microphone", reset = p.resetFor("barFill")) { p.barFill = it } }
+        if (p.barButtons == 2 || p.barButtons == 3) row { ChoiceRow("Centre buttons", styles, p.barFillCentre, "The buttons between them", reset = p.resetFor("barFillCentre")) { p.barFillCentre = it } }
         row { Text("On the keyboard: hold a button in the bar to take it off, hold a tool in the grid to put it in the bar.", Modifier.padding(horizontal = 18.dp, vertical = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall) }
-        row { SwitchRow(null, "Grid button", "At the left end; all tools are also in Settings", p.barGrid) { p.barGrid = it } }
-        row { SwitchRow(null, "Microphone button", "At the right end", p.barMic) { p.barMic = it } }
+        row { SwitchRow(null, "Grid button", "At the left end; all tools are also in Settings", p.barGrid, reset = p.resetFor("barGrid")) { p.barGrid = it } }
+        row { SwitchRow(null, "Microphone button", "At the right end", p.barMic, reset = p.resetFor("barMic")) { p.barMic = it } }
         row { ToolsRow(p) }
     }
 }
@@ -531,8 +531,8 @@ private fun LayoutPage(p: Prefs) {
 @Composable
 private fun FeelPage(p: Prefs) {
     Group("When you type") {
-        row { SliderRow("Vibration", p.vibrate) { p.vibrate = it } }
-        row { SliderRow("Sound", p.sound) { p.sound = it } }
+        row { SliderRow("Vibration", p.vibrate, reset = p.resetFor("vibrate")) { p.vibrate = it } }
+        row { SliderRow("Sound", p.sound, reset = p.resetFor("sound")) { p.sound = it } }
     }
 }
 
@@ -540,8 +540,8 @@ private fun FeelPage(p: Prefs) {
 private fun ClipboardPage(p: Prefs) {
     val c = LocalContext.current
     Group("Clipboard") {
-        row { SwitchRow(Icons.Rounded.ContentPaste, "Keep what I copy", "Text only, on this phone. What password apps mark as secret is skipped.", p.clipboard) { p.clipboard = it } }
-        if (p.clipboard) row { ChoiceRow("Delete after", listOf(1 to "1 hour", 24 to "1 day", 168 to "1 week", 0 to "Never"), p.clipHours, "Pinned texts stay") { p.clipHours = it } }
+        row { SwitchRow(Icons.Rounded.ContentPaste, "Keep what I copy", "Text only, on this phone. What password apps mark as secret is skipped.", p.clipboard, reset = p.resetFor("clipboard")) { p.clipboard = it } }
+        if (p.clipboard) row { ChoiceRow("Delete after", listOf(1 to "1 hour", 24 to "1 day", 168 to "1 week", 0 to "Never"), p.clipHours, "Pinned texts stay", reset = p.resetFor("clipHours")) { p.clipHours = it } }
         row { LinkRow(Icons.Rounded.DeleteSweep, "Clear now", "Pinned texts stay") { com.glasskeyboard.app.data.ClipStore.get(c).clear(); Toast.makeText(c, "Cleared", Toast.LENGTH_SHORT).show() } }
     }
 }
@@ -605,7 +605,7 @@ private fun UpdatesPage(p: Prefs, u: Updater) {
             }
         }
         row {
-            SwitchRow(null, "Check by itself", "A few times a day, with a notification", p.autoUpdate) {
+            SwitchRow(null, "Check by itself", "A few times a day, with a notification", p.autoUpdate, reset = p.resetFor("autoUpdate")) {
                 p.autoUpdate = it
                 UpdateJob.schedule(c)
                 if (it && Build.VERSION.SDK_INT >= 33 && !UpdateJob.canNotify(c)) ask.launch(Manifest.permission.POST_NOTIFICATIONS)

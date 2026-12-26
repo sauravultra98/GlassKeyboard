@@ -6,6 +6,7 @@ import com.glasskeyboard.app.engine.Languages
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.io.File
+import kotlin.properties.PropertyDelegateProvider
 import kotlin.properties.ReadWriteProperty
 import kotlin.reflect.KProperty
 
@@ -15,6 +16,8 @@ class Prefs private constructor(context: Context, private val base: Prefs? = nul
     private val _version: MutableStateFlow<Int> = base?._version ?: MutableStateFlow(0)
     val version: StateFlow<Int> = _version
     private val dir = File(context.filesDir, "pics")
+    /** Each setting's stored name and default, by the name of its property here: for the reset buttons. */
+    private val known = HashMap<String, Pair<String, Any>>()
 
     /** This is the dark look (with [split] on): its look values are kept under their own names, the rest is shared. */
     val isNight get() = base != null
@@ -151,6 +154,16 @@ class Prefs private constructor(context: Context, private val base: Prefs? = nul
      *  (Compose skips a screen whose only input is this same Prefs object, so the reads must tell it.) */
     private val changes: androidx.compose.runtime.MutableIntState = base?.changes ?: androidx.compose.runtime.mutableIntStateOf(0)
 
+    /** Puts the setting called [name] (its property here) back to its default; null when it has its default already. */
+    fun resetFor(name: String): (() -> Unit)? {
+        changes.intValue
+        val (k, d) = known[name] ?: return null
+        val stored = key(k)
+        val v = sp.all[stored] ?: return null
+        if (v == d) return null
+        return { sp.edit().remove(stored).apply(); touch() }
+    }
+
     fun resetLook() {
         sp.edit().apply {
             LOOK.forEach { remove(key(it)) }
@@ -162,9 +175,10 @@ class Prefs private constructor(context: Context, private val base: Prefs? = nul
         override fun getValue(thisRef: Any?, property: KProperty<*>): T { changes.intValue; return get() }
         override fun setValue(thisRef: Any?, property: KProperty<*>, value: T) { if (get() != value) { set(value); touch() } }
     }
-    private fun int(k: String, d: Int) = pref({ sp.getInt(key(k), d) }, { sp.edit().putInt(key(k), it).apply() })
-    private fun bool(k: String, d: Boolean) = pref({ sp.getBoolean(key(k), d) }, { sp.edit().putBoolean(key(k), it).apply() })
-    private fun string(k: String, d: String) = pref({ sp.getString(key(k), d) ?: d }, { sp.edit().putString(key(k), it).apply() })
+    private fun <T : Any> known(k: String, d: T, make: () -> ReadWriteProperty<Any?, T>) = PropertyDelegateProvider<Any?, ReadWriteProperty<Any?, T>> { _, prop -> known[prop.name] = k to d; make() }
+    private fun int(k: String, d: Int) = known(k, d) { pref({ sp.getInt(key(k), d) }, { sp.edit().putInt(key(k), it).apply() }) }
+    private fun bool(k: String, d: Boolean) = known(k, d) { pref({ sp.getBoolean(key(k), d) }, { sp.edit().putBoolean(key(k), it).apply() }) }
+    private fun string(k: String, d: String) = known(k, d) { pref({ sp.getString(key(k), d) ?: d }, { sp.edit().putString(key(k), it).apply() }) }
 
     // ---- Whole looks: copied, saved in theme packs, put back ----------------------------------------------
 

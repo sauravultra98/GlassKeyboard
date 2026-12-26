@@ -27,6 +27,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -121,14 +123,15 @@ fun LinkRow(icon: ImageVector?, title: String, hint: String? = null, value: Stri
 }
 
 @Composable
-fun SwitchRow(icon: ImageVector?, title: String, hint: String? = null, on: Boolean, change: (Boolean) -> Unit) = BaseRow(icon, title, hint, { change(!on) }) {
+fun SwitchRow(icon: ImageVector?, title: String, hint: String? = null, on: Boolean, reset: (() -> Unit)? = null, change: (Boolean) -> Unit) = BaseRow(icon, title, hint, { change(!on) }) {
+    ResetButton(reset)
     Spacer(Modifier.width(10.dp))
     Switch(on, change)
 }
 
 /** A slider with its value; saves while moving, so the preview follows. */
 @Composable
-fun SliderRow(title: String, value: Int, range: IntRange = 0..100, hint: String? = null, unit: String = "%", format: ((Int) -> String)? = null, change: (Int) -> Unit) {
+fun SliderRow(title: String, value: Int, range: IntRange = 0..100, hint: String? = null, unit: String = "%", format: ((Int) -> String)? = null, reset: (() -> Unit)? = null, change: (Int) -> Unit) {
     var v by remember(value) { mutableFloatStateOf(value.toFloat()) }
     Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 11.dp, bottom = 2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -136,18 +139,28 @@ fun SliderRow(title: String, value: Int, range: IntRange = 0..100, hint: String?
                 Text(title, style = MaterialTheme.typography.bodyLarge)
                 if (hint != null) Text(hint, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
+            ResetButton(reset)
             Text(format?.invoke(v.toInt()) ?: "${v.toInt()}$unit", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
         }
         Slider(v, { v = it; change(it.toInt()) }, valueRange = range.first.toFloat()..range.last.toFloat())
     }
 }
 
+/** Shown when a setting is not at its default: puts the default back. */
+@Composable
+fun ResetButton(reset: (() -> Unit)?) {
+    if (reset != null) IconButton(reset, Modifier.size(36.dp)) { Icon(Icons.Rounded.RestartAlt, "Reset to default", Modifier.size(19.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+}
+
 /** Choices that wrap: the picked one is filled. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun <T> ChoiceRow(title: String?, options: List<Pair<T, String>>, value: T, hint: String? = null, change: (T) -> Unit) {
+fun <T> ChoiceRow(title: String?, options: List<Pair<T, String>>, value: T, hint: String? = null, reset: (() -> Unit)? = null, change: (T) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp)) {
-        if (title != null) Text(title, style = MaterialTheme.typography.bodyLarge)
+        if (title != null || reset != null) Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title ?: "", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+            ResetButton(reset)
+        }
         if (hint != null) Text(hint, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         FlowRow(Modifier.padding(top = if (title != null) 9.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             for ((v, name) in options) {
@@ -173,9 +186,10 @@ fun Dot(colour: Int, on: Boolean, name: String, size: Int = 36, onClick: () -> U
 
 /** A row that opens the colour picker. 0 means automatic when [auto] is set. */
 @Composable
-fun ColourRow(title: String, value: Int, auto: Boolean, hint: String? = null, change: (Int) -> Unit) {
+fun ColourRow(title: String, value: Int, auto: Boolean, hint: String? = null, reset: (() -> Unit)? = null, change: (Int) -> Unit) {
     var open by remember { mutableStateOf(false) }
     BaseRow(null, title, hint ?: if (auto && value == 0) "Automatic" else null, { open = true }) {
+        ResetButton(reset)
         if (value != 0) Box(Modifier.size(28.dp).clip(CircleShape).background(Color(value)).border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape))
         else Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
