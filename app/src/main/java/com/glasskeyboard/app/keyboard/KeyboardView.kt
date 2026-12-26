@@ -347,13 +347,14 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
         val ground = when (p.spaceFill) { 1 -> look.accent; 2 -> p.spaceColor; else -> 0 }
         look.glass(c, k.path, r, if (ground != 0) ground else null, pressed, edge = look.edgeFor(false))
         val photo = look.spacePicture
-        if (photo != null) { c.save(); c.clipPath(k.path); Look.cover(c, photo, r, Paint(Paint.FILTER_BITMAP_FLAG)); c.restore() }
+        if (photo != null) { c.save(); c.clipPath(k.path); if (p.spaceFit == 1) Look.contain(c, photo, r, Paint(Paint.FILTER_BITMAP_FLAG)) else Look.cover(c, photo, r, Paint(Paint.FILTER_BITMAP_FLAG)); c.restore() }
         val onGround = if (ground != 0 && ColorUtils.calculateLuminance(ground) > .45) 0xFF16181A.toInt() else Color.WHITE
         val quiet = if (ground != 0 || photo != null) onGround else look.text2
         val cx = r.centerX(); val cy = r.centerY()
         val word = when (p.logo) { "language" -> lang.name; "text" -> p.logoText; else -> null }
         val badgeFill = if (ground != 0) 0x26FFFFFF else null
-        if (word != null && word.isNotBlank()) {
+        val logoShown = photo == null || p.spaceLogo
+        if (word != null && word.isNotBlank() && logoShown) {
             if (p.badge && p.logo == "text") {
                 ink.typeface = look.font; ink.textSize = 14.5f * u
                 val w = (ink.measureText(word) + 28 * u).coerceAtMost(r.width() - 12 * u)
@@ -362,8 +363,8 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
             }
             val filled = p.badge && p.logo == "text" && p.badgeStyle == 1
             drawText(c, word, cx, cy, 14.5f * u, if (p.logoColor != 0) p.logoColor else if (filled) look.onAccent else quiet, r.width() * .8f)
-        } else if (word == null && p.logo != "none") {
-            val rad = min(20 * u, r.height() / 2 - 4 * u)
+        } else if (word == null && p.logo != "none" && logoShown) {
+            val rad = min(20 * u * p.logoSize / 100f, r.height() / 2 - 2 * u)
             if (p.badge) {
                 val b = RectF(cx - rad, cy - rad, cx + rad, cy + rad)
                 // The G sits on a white plate, like a button
@@ -381,7 +382,7 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
             } else {
                 val color = if (p.logoColor != 0) p.logoColor else if (p.badge && p.badgeStyle == 1) look.onAccent
                     else if (ground != 0 || (photo != null && !p.badge)) onGround else look.accentOnGlass
-                drawIcon(c, if (p.logo == "picture") "star" else p.logo, cx, cy, rad * 1.2f, color)
+                drawIcon(c, if (p.logo == "picture") "star" else p.logo.removePrefix("icon:"), cx, cy, rad * 1.2f, color)
             }
         }
         // With more than one language and no logo, show which one is on

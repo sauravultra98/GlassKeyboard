@@ -333,6 +333,9 @@ class KeyboardTest {
         look("pitch_black_keys_grey", true) { pitchBlack = true; blackKeys = true; keyBlack = 55; border = 10 }
         look("space_corners_20", false) { spaceRound = 20 }
         look("glass_light_only_dark", true) { glassWhen = 1; depthWhen = 1 }
+        look("crimson_light", false) { applyPack(Packs.builtIn()[0].second) }
+        look("crimson_dark", true) { applyPack(Packs.builtIn()[0].second) }
+        look("space_pack_icon_big", false) { logo = "icon:palette"; logoSize = 150; icons = "aurora" }
         look("separate_dark_look", true) { split = true; night.preset = "sunset"; night.shape = "pill"; night.icons = "plumpy"; night.accent = 0xFF22AA66.toInt(); night.colorSource = 2 }
         look("separate_light_look", false) { split = true; night.preset = "sunset"; night.shape = "pill" }
         look("bar_split_big_icons", false) { barButtons = 2; barFill = 1; barFillCentre = 3; iconSize = 160 }

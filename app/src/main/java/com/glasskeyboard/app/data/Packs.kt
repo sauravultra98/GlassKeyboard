@@ -35,4 +35,22 @@ object Packs {
     fun parse(text: String): JSONObject? = runCatching { JSONObject(text) }.getOrNull()?.takeIf { it.has("glassKeyboardPack") && it.optJSONObject("light") != null }
 
     fun delete(p: Pack) { p.file.delete() }
+
+    /** Packs that come with the app. */
+    fun builtIn(): List<Pair<String, JSONObject>> = listOf("Crimson glass" to crimson())
+
+    private fun crimson(): JSONObject {
+        val common = listOf(
+            "preset" to "scrimson", "color_source" to "i0", "icons" to "splumpy", "logo" to "sgoogle", "badge" to "btrue", "badge_style" to "i0",
+            "bar_style" to "i1", "bar_buttons" to "i2", "bar_fill" to "i1", "bar_fill_centre" to "i0", "font_bold" to "btrue", "shape" to "srounded",
+            "roundness" to "i45", "glass_on" to "btrue", "frost" to "i60", "shine" to "i75", "depth" to "i65", "border" to "i25", "space_fill" to "i0", "special" to "i0",
+        )
+        fun look(vararg extra: Pair<String, String>) = JSONObject().apply { (common + extra).forEach { (k, v) -> put(k, v) } }
+        return JSONObject().apply {
+            put("glassKeyboardPack", 1); put("name", "Crimson glass")
+            put("light", look("glass" to "i72", "frost" to "i45", "key_light" to "i0"))
+            put("dark", look("glass" to "i62", "key_dark" to "i5"))
+        }
+    }
+
 }

@@ -48,6 +48,11 @@ object Presets {
         of("rose", "Rose", 0xFFF1DBE2, 0xFFEBD2DB, 0xFFC2185B, 0xFF1C1216, 0xFF170E12, 0xFFC92566, 0xCCFFB6CB, 0xCCF6C3DE, 0xB3FFCDBE, 0x99F2B8CF, 0x80762144, 0x80572A66),
         of("forest", "Forest", 0xFFD9E3D3, 0xFFCDDBC8, 0xFF2E7D32, 0xFF111711, 0xFF0D130D, 0xFF358A3A, 0xCCB4DBA2, 0xCCD6E6A0, 0xB3A4D8C1, 0x99C0DDAC, 0x80224F25, 0x80495018),
         of("sand", "Sand", 0xFFEBE2D3, 0xFFE3D8C6, 0xFF9A5B1E, 0xFF191510, 0xFF14110D, 0xFFA96A2C, 0xCCF2D6A8, 0xCCF6E5BD, 0xB3EBC4AC, 0x99E8D3AE, 0x80574018, 0x80573020),
+        // Bright white glass with soft pastel light, or dark glass with a red glow under it; red keys
+        Preset("crimson", "Crimson",
+            Pal(c(0xFFF8F8FA), c(0xFFF2F2F5), c(0xFFF2224A), listOf(Glow(c(0xE6AFC6F7), .22f, .52f, .36f), Glow(c(0xE6F8BCD0), .80f, .50f, .36f), Glow(c(0xB3C6EFD2), .55f, .98f, .34f), Glow(c(0xCCFFA8BA), .03f, .84f, .28f), Glow(c(0xCCFFA8BA), .97f, .84f, .28f))),
+            Pal(c(0xFF1E1E21), c(0xFF151517), c(0xFFF0203F), listOf(Glow(c(0xF2B0122F), .55f, .82f, .58f), Glow(c(0xB38F0F28), .96f, .55f, .34f), Glow(c(0x808F0F28), .06f, .72f, .32f))),
+        ),
         of("graphite", "Graphite", 0xFFD9DBDE, 0xFFD0D2D6, 0xFF50565F, 0xFF161719, 0xFF111214, 0xFF5D646E, 0x66FFFFFF, 0x66F2F4F7, 0x66FFFFFF, 0x66E6E8EC, 0x40383B40, 0x40303338),
     )
     operator fun get(id: String) = all.firstOrNull { it.id == id } ?: all[0]
@@ -379,6 +384,13 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
         }.getOrNull()
 
         /** Fills [r] with the picture, cutting off what does not fit. */
+        /** The whole picture, as big as fits, in the middle of [r]. */
+        fun contain(c: Canvas, b: Bitmap, r: RectF, paint: Paint) {
+            val s = minOf(r.width() / b.width, r.height() / b.height)
+            val w = b.width * s; val h = b.height * s
+            c.drawBitmap(b, null, RectF(r.centerX() - w / 2, r.centerY() - h / 2, r.centerX() + w / 2, r.centerY() + h / 2), paint)
+        }
+
         fun cover(c: Canvas, b: Bitmap, r: RectF, paint: Paint) {
             val s = maxOf(r.width() / b.width, r.height() / b.height)
             val w = b.width * s; val h = b.height * s
