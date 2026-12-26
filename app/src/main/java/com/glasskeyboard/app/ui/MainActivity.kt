@@ -167,7 +167,22 @@ private fun Pages(p: Prefs, version: Int, page: String, go: (String) -> Unit, re
     val ctx = LocalContext.current
     var editDark by remember { mutableStateOf(Look.isDark(ctx, p)) }
     val edit = if (p.split && editDark) p.night else p
+    // Kept here, so that going back from a setting shows the results again
+    var search by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    BackHandler(now == "" && search.isNotEmpty()) { search = "" }
     BackHandler(now != "") { go("") }
+    LaunchedEffect(now) { if (now == "") Jump.clear() }
+    // The setting picked in the search is not on its page (it belongs to one that is off): show its group, and say why
+    LaunchedEffect(Jump.title) {
+        val t = Jump.title ?: return@LaunchedEffect
+        kotlinx.coroutines.delay(900)
+        if (!Jump.found) {
+            Jump.toGroup = true
+            Toast.makeText(ctx, "\"${t.substringBefore('|')}\" shows up here once the setting it belongs to is on", Toast.LENGTH_LONG).show()
+            kotlinx.coroutines.delay(3000)
+            Jump.clear()
+        }
+    }
     Column(Modifier.fillMaxSize().statusBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
         if (now == "") {
             // Home: a big title, like Android 16's own apps
@@ -197,7 +212,7 @@ private fun Pages(p: Prefs, version: Int, page: String, go: (String) -> Unit, re
                     // Reading the version redraws the page after every change
                     version.let { _ ->
                         when (at) {
-                            "" -> Home(p, go, resumed, updater)
+                            "" -> Home(p, edit, if (p.split) (if (editDark) "Dark look" else "Light look") else null, search, { search = it }, go, resumed, updater)
                             "theme" -> ThemePage(edit)
                             "keys" -> KeysPage(edit)
                             "space" -> SpacePage(edit)
@@ -276,7 +291,7 @@ private fun enabled(c: Context) = c.getSystemService(InputMethodManager::class.j
 private fun chosen(c: Context) = Settings.Secure.getString(c.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)?.startsWith(c.packageName + "/") == true
 
 @Composable
-private fun Home(p: Prefs, go: (String) -> Unit, resumed: Int, updater: Updater) {
+private fun Home(p: Prefs, edit: Prefs, look: String?, q: String, find: (String) -> Unit, go: (String) -> Unit, resumed: Int, updater: Updater) {
     val c = LocalContext.current
     val on = remember(resumed) { enabled(c) }
     val active = remember(resumed) { chosen(c) }
@@ -293,9 +308,8 @@ private fun Home(p: Prefs, go: (String) -> Unit, resumed: Int, updater: Updater)
         var t by remember { mutableStateOf("") }
         OutlinedTextField(t, { t = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), placeholder = { Text("Try it here") }, shape = RoundedCornerShape(24.dp), maxLines = 4)
     }
-    var q by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
-    SearchField(q, "Search settings", Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) { q = it }
-    if (q.isNotBlank()) { SearchResults(q, go); return }
+    SearchField(q, "Search settings", Modifier.padding(horizontal = 16.dp, vertical = 6.dp), find)
+    if (q.isNotBlank()) { SearchResults(q, p, edit, look, go); return }
     val s by updater.state.collectAsState()
     if (s is UpdateState.Available || s is UpdateState.Downloaded) Group(null) {
         row { LinkRow(Icons.Rounded.SystemUpdate, "Version ${s.let { (it as? UpdateState.Available)?.release ?: (it as UpdateState.Downloaded).release }.version} is out", "Tap to see what is new") { go("updates") } }
@@ -758,12 +772,34 @@ private fun StickersPage(add: String?, added: () -> Unit) {
 
 /** Every setting whose name, explanation or page has all the words typed. */
 @Composable
-private fun SearchResults(q: String, go: (String) -> Unit) {
+private fun SearchResults(q: String, p: Prefs, edit: Prefs, look: String?, go: (String) -> Unit) {
     val words = q.lowercase().split(' ').filter { it.isNotBlank() }
-    val found = SEARCH.filter { f -> val all = "${f.title} ${f.hint} ${TITLES[f.page]}".lowercase(); words.all { it in all } }.distinctBy { it.title + it.page }.take(40)
+    val found = remember(q) {
+        SEARCH.filter { f -> val all = "${f.title} ${f.hint} ${f.group} ${f.more} ${TITLES[f.page]}".lowercase(); words.all { it in all } }
+            // Settings with the words in their own name come first
+            .sortedByDescending { f -> words.count { it in f.title.lowercase() } }.take(30)
+    }
     if (found.isEmpty()) { Text("Nothing found for \"$q\"", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant); return }
-    Group("${found.size} found") {
-        for (f in found) row { LinkRow(null, f.title, TITLES[f.page], null) { go(f.page) } }
+    Text("Change a setting right here, or tap its name to go to it", Modifier.padding(start = 30.dp, end = 30.dp, top = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+    Group(if (found.size == 1) "1 setting found" else "${found.size} settings found") {
+        for (f in found) row {
+            androidx.compose.runtime.key(f.page, f.group, f.title) {
+                val jump = { Jump.to(f.title, f.group); go(f.page) }
+                // The look pages change the light or the dark look, like when they are open
+                val own = f.page in WITH_PREVIEW
+                val path = listOfNotNull(TITLES[f.page], f.group.takeIf { it.isNotEmpty() && it != f.title }, look.takeIf { own }).joinToString(" › ")
+                val control = f.control
+                if (control == null) androidx.compose.runtime.CompositionLocalProvider(LocalJump provides jump) { LinkRow(null, f.title.substringBefore('|'), path, onClick = jump) }
+                else Column {
+                    Row(Modifier.fillMaxWidth().clickable(onClick = jump).padding(start = 18.dp, end = 14.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        // A choice without a name of its own goes by its group's
+                        Text(if (f.title == f.group) "${f.title}  ·  $path" else path, Modifier.weight(1f), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Go to it", Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary)
+                    }
+                    androidx.compose.runtime.CompositionLocalProvider(LocalJump provides jump) { control(if (own) edit else p) }
+                }
+            }
+        }
     }
 }
 

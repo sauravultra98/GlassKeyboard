@@ -45,7 +45,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.compositionLocalOf
@@ -111,6 +116,49 @@ private fun readableOn(c: Int, back: Int, dark: Boolean): Int {
 /** Rows that belong together, with the app's rounded ends. */
 class GroupScope { val rows = ArrayList<@Composable () -> Unit>(); fun row(f: @Composable () -> Unit) { rows.add(f) } }
 
+/** The setting picked in the search: its page scrolls to it and lights it up for a moment. */
+object Jump {
+    var title by mutableStateOf<String?>(null); private set
+    var group = ""; private set
+    /** The setting is not on its page just now (it depends on another one): its group is shown instead. */
+    var toGroup by mutableStateOf(false)
+    var found = false
+    fun to(title: String, group: String) { found = false; toGroup = false; this.group = group; this.title = title }
+    fun clear() { title = null; toGroup = false }
+}
+
+/** Inside the search results: what a tap on a setting does there (go to its place), instead of changing it. */
+val LocalJump = compositionLocalOf<(() -> Unit)?> { null }
+private val LocalGroup = compositionLocalOf { "" }
+
+/** Scrolls here and lights up when this is the setting picked in the search. */
+@Composable
+private fun Modifier.spot(title: String?, isGroup: Boolean = false): Modifier {
+    val asker = remember { BringIntoViewRequester() }
+    val light = remember { androidx.compose.animation.core.Animatable(0f) }
+    val size = remember { floatArrayOf(0f, 0f) }
+    val inResults = LocalJump.current != null
+    val group = LocalGroup.current
+    val wanted = title != null && !inResults && Jump.title.let { t ->
+        if (t == null) false
+        else if (isGroup) title == Jump.group && (t == title || Jump.toGroup)
+        else title in t.split('|') && (Jump.group == "" || Jump.group == group)
+    }
+    LaunchedEffect(wanted) {
+        if (!wanted) { light.snapTo(0f); return@LaunchedEffect }
+        Jump.found = true
+        // After the page has slid in and the keyboard is gone
+        kotlinx.coroutines.delay(420)
+        // With some room above and below, so it does not end up at the very edge
+        val room = size[0] * .35f
+        asker.bringIntoView(androidx.compose.ui.geometry.Rect(0f, -room, size[0], size[1] + room))
+        repeat(2) { light.animateTo(1f, androidx.compose.animation.core.tween(260)); light.animateTo(0f, androidx.compose.animation.core.tween(520)) }
+        Jump.clear()
+    }
+    val c = MaterialTheme.colorScheme.primary
+    return this.bringIntoViewRequester(asker).onSizeChanged { size[0] = it.width.toFloat(); size[1] = it.height.toFloat() }.drawBehind { if (light.value > 0f) drawRect(c, alpha = .3f * light.value) }
+}
+
 /** Where the line under a row starts: under its text, past the icon when it has one. */
 private val LocalLine = compositionLocalOf<MutableState<Dp>?> { null }
 
@@ -119,7 +167,7 @@ fun Group(title: String?, build: GroupScope.() -> Unit) {
     val rows = GroupScope().apply(build).rows
     val cs = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = if (title == null) 10.dp else 22.dp)) {
-        if (title != null) Text(title, Modifier.padding(start = 14.dp, bottom = 12.dp), color = cs.onSurface, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        if (title != null) Text(title, Modifier.spot(title, true).padding(start = 14.dp, bottom = 12.dp), color = cs.onSurface, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         // One card with a soft bright rim, the rows in it parted by fine lines that start under the text
         val shape = RoundedCornerShape(30.dp)
         val rim = Brush.verticalGradient(listOf(cs.outline.copy(alpha = .55f), cs.outlineVariant.copy(alpha = .35f), cs.outline.copy(alpha = .45f)))
@@ -127,7 +175,7 @@ fun Group(title: String?, build: GroupScope.() -> Unit) {
             val lines = remember(rows.size) { List(rows.size) { mutableStateOf(18.dp) } }
             rows.forEachIndexed { i, r ->
                 if (i > 0) Box(Modifier.fillMaxWidth().padding(start = lines[i - 1].value, end = 22.dp).height(1.dp).background(cs.outlineVariant.copy(alpha = .6f)))
-                CompositionLocalProvider(LocalLine provides lines[i]) { Box(Modifier.fillMaxWidth()) { r() } }
+                CompositionLocalProvider(LocalLine provides lines[i], LocalGroup provides (title ?: "")) { Box(Modifier.fillMaxWidth()) { r() } }
             }
         }
     }
@@ -144,8 +192,9 @@ fun IconCircle(icon: ImageVector) {
 
 @Composable
 fun BaseRow(icon: ImageVector?, title: String, hint: String?, onClick: (() -> Unit)?, end: @Composable RowScope.() -> Unit) {
+    val tap = LocalJump.current ?: onClick
     Row(
-        Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).heightIn(min = 72.dp).padding(start = if (icon != null) 22.dp else 18.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
+        Modifier.fillMaxWidth().spot(title).then(if (tap != null) Modifier.clickable(onClick = tap) else Modifier).heightIn(min = 72.dp).padding(start = if (icon != null) 22.dp else 18.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val line = LocalLine.current
@@ -229,9 +278,10 @@ fun SearchField(text: String, hint: String, modifier: Modifier = Modifier, chang
 fun SliderRow(title: String, value: Int, range: IntRange = 0..100, hint: String? = null, unit: String = "%", format: ((Int) -> String)? = null, reset: (() -> Unit)? = null, change: (Int) -> Unit) {
     var v by remember(value) { mutableFloatStateOf(value.toFloat()) }
     fun step(d: Int) { val n = (v.toInt() + d).coerceIn(range.first, range.last); v = n.toFloat(); change(n) }
-    Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 10.dp, top = 12.dp, bottom = 4.dp)) {
+    val tap = LocalJump.current
+    Column(Modifier.fillMaxWidth().spot(title).padding(start = 18.dp, end = 10.dp, top = 12.dp, bottom = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f).then(if (tap != null) Modifier.clickable(onClick = tap) else Modifier)) {
                 Text(title, style = MaterialTheme.typography.bodyLarge)
                 if (hint != null) Text(hint, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
@@ -262,9 +312,10 @@ fun ResetButton(reset: (() -> Unit)?) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun <T> ChoiceRow(title: String?, options: List<Pair<T, String>>, value: T, hint: String? = null, reset: (() -> Unit)? = null, change: (T) -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp)) {
+    val tap = LocalJump.current
+    Column(Modifier.fillMaxWidth().spot(title).padding(horizontal = 18.dp, vertical = 12.dp)) {
         if (title != null || reset != null) Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(title ?: "", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+            Text(title ?: "", Modifier.weight(1f).then(if (tap != null) Modifier.clickable(onClick = tap) else Modifier), style = MaterialTheme.typography.bodyLarge)
             ResetButton(reset)
         }
         if (hint != null) Text(hint, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
@@ -296,7 +347,9 @@ fun ColourRow(title: String, value: Int, auto: Boolean, hint: String? = null, re
     var open by remember { mutableStateOf(false) }
     BaseRow(null, title, hint ?: if (auto && value == 0) "Automatic" else null, { open = true }) {
         ResetButton(reset)
-        if (value != 0) Box(Modifier.size(28.dp).clip(CircleShape).background(Color(value)).border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape))
+        // In the search a tap on the row goes to its page: there the colour itself opens the picker
+        val inResults = LocalJump.current != null
+        if (value != 0 || inResults) Box(Modifier.size(if (inResults) 36.dp else 28.dp).clip(CircleShape).then(if (inResults) Modifier.clickable(onClickLabel = "Choose the colour") { open = true } else Modifier).background(if (value != 0) Color(value) else MaterialTheme.colorScheme.surfaceContainerHighest).border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape), Alignment.Center) { if (value == 0) Text("Auto", style = MaterialTheme.typography.labelSmall) }
         else Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     if (open) ColourDialog(title, value, auto, { open = false }) { change(it); open = false }
