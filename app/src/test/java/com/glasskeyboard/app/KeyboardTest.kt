@@ -72,6 +72,7 @@ class KeyboardTest {
             override fun arrow(d: Int) { acts.add("arrow$d") }
             override fun swipe(xs: FloatArray, ys: FloatArray) { typist.swipe(xs, ys) }
             override fun preview(xs: FloatArray, ys: FloatArray) = typist.preview(xs, ys)
+            override fun fits(letter: String) = typist.fits(letter)
             override fun pick(i: Int) = typist.pick(i)
             override fun forget(i: Int) = Unit
             override fun act(name: String) { acts.add(name); if (name in listOf("abc", "sym", "sym2")) v.setKeys(page = name) }
