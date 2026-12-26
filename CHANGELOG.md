@@ -3,6 +3,8 @@
 ## v1.19.0
 
 - **Key plates** (Icons → Key plates): a soft shape behind the icon or label of the keys you pick (?123 / ABC, =\\<, shift, delete, enter, emoji), in any icon pack. Rounded, square or circle, with or without a fine border, and as strong as you like
+- **Uses less battery**: the screenshot watcher runs only while the keyboard is open (it used to wake up for every picture any app saved), small changes like a new recent emoji no longer redraw the whole keyboard, shift no longer redraws all the keys, the swipe trail stops drawing when your finger rests, and the update check runs twice a day instead of four times
+- **Key plates** are smaller, well inside the keys
 
 ## v1.18.0
 

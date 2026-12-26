@@ -101,7 +101,8 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
     /** Set by the keyboard: swiping only makes sense in normal text fields. */
     var canSwipe = true
 
-    private val pictures = LinkedHashMap<String, Bitmap>()
+    // Most recently used last, so the letters with and without shift both stay kept
+    private val pictures = LinkedHashMap<String, Bitmap>(8, .75f, true)
     private val ink = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG)
     private val fingers = SparseArray<Finger>()
     private var pressedItem: Item? = null
@@ -513,7 +514,7 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
         for (k in keys) if (k.accent) look.accentGlow(c, k.r)
         for (k in keys) drawKey(c, k)
         if (!handRect.isEmpty) { look.glass(c, look.pill(handRect), handRect); drawIcon(c, "close", handRect.centerX(), handRect.centerY(), 20 * u, look.text) }
-        if (pictures.size >= 3) pictures.remove(pictures.keys.first())
+        if (pictures.size >= 4) pictures.remove(pictures.keys.first())
         pictures[id] = b
         return b
     }
@@ -717,7 +718,8 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
             // Round joints, so a thick line has no notches at its bends
             c.drawCircle(x2, y2, w2, ink)
         }
-        if (!f.done) { ink.color = ColorUtils.setAlphaComponent(look.accent, 235); c.drawCircle(f.xs.last(), f.ys.last(), head / 2, ink); any = true }
+        // The dot under a finger held still needs no new frames: moving it redraws by itself
+        if (!f.done) { ink.color = ColorUtils.setAlphaComponent(look.accent, 235); c.drawCircle(f.xs.last(), f.ys.last(), head / 2, ink) }
         return any
     }
 

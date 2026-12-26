@@ -45,7 +45,7 @@ class UpdateJob : JobService() {
         private const val JOB_ID = 7101
         private const val CHANNEL = "updates"
         private const val NOTE_ID = 7102
-        private const val EVERY_MS = 6L * 3600_000L
+        private const val EVERY_MS = 12L * 3600_000L
 
         private fun enabled(context: Context) =
             context.getSharedPreferences("glass", Context.MODE_PRIVATE).getBoolean("auto_update", true)
