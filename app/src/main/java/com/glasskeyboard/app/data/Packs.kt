@@ -42,14 +42,15 @@ object Packs {
     private fun crimson(): JSONObject {
         val common = listOf(
             "preset" to "scrimson", "color_source" to "i0", "icons" to "splumpy", "logo" to "sgoogle", "badge" to "btrue", "badge_style" to "i0",
-            "bar_style" to "i1", "bar_buttons" to "i2", "bar_fill" to "i1", "bar_fill_centre" to "i0", "font_bold" to "btrue", "shape" to "srounded",
-            "roundness" to "i45", "glass_on" to "btrue", "frost" to "i60", "shine" to "i75", "depth" to "i65", "border" to "i25", "space_fill" to "i0", "special" to "i0",
+            "bar_style" to "i1", "bar_buttons" to "i2", "bar_fill" to "i1", "bar_fill_centre" to "i3", "shape" to "srounded",
+            // Thin soft glass: almost no raised edge, a light shadow, a fine bright outline
+            "roundness" to "i40", "glass_on" to "btrue", "shine" to "i55", "depth" to "i12", "shadow" to "i28", "border" to "i18", "border_style" to "i0", "space_fill" to "i0", "special" to "i0",
         )
         fun look(vararg extra: Pair<String, String>) = JSONObject().apply { (common + extra).forEach { (k, v) -> put(k, v) } }
         return JSONObject().apply {
             put("glassKeyboardPack", 1); put("name", "Crimson glass")
-            put("light", look("glass" to "i72", "frost" to "i45", "key_light" to "i0"))
-            put("dark", look("glass" to "i62", "key_dark" to "i5"))
+            put("light", look("glass" to "i84", "frost" to "i55", "key_light" to "i0", "font_bold" to "bfalse"))
+            put("dark", look("glass" to "i52", "frost" to "i35", "key_dark" to "i0", "font_bold" to "btrue"))
         }
     }
 
