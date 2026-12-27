@@ -102,6 +102,9 @@ class Prefs private constructor(context: Context, private val base: Prefs? = nul
     var keyDark by int("key_dark", 19)              // dark mode: how black the keys are
     var keyBlack by int("key_black", 100)          // black keys: how black (100 = pure black)
     var spaceFit by int("space_fit", 0)           // space bar picture: 0 fills the bar, 1 the whole picture centred
+    var spaceX by int("space_x", 500)              // which part of the picture fills the bar: 0 its left end, 1000 its right end
+    var spaceY by int("space_y", 500)              // 0 its top, 1000 its bottom
+    var spaceZoom by int("space_zoom", 100)        // 100 = as much of the picture as fits
     var spaceAlpha by int("space_alpha", 100)      // how strong the space bar picture is, in %; below 100 the key shows through
     var spaceBlur by int("space_blur", 0)          // how blurred it is, in %
     var logoWhole by bool("logo_whole", false)     // the logo picture is an icon: shown whole, not cut round
@@ -295,7 +298,7 @@ class Prefs private constructor(context: Context, private val base: Prefs? = nul
         val LOOK = listOf("preset", "color_source", "accent", "accent_sat", "bar_buttons", "bar_fill", "bar_fill_centre", "tint", "accent_only", "monet_style", "monet_tint", "monet_level", "monet_accent", "pitch_black", "glow", "photo", "photo_dim", "photo_blur", "plain", "plain_light", "plain_dark", "key_dark", "key_black", "space_round", "key_light", "round_accent", "badge_style", "icon_size", "shape", "roundness", "glass_on", "glass_when", "depth_when", "black_keys", "glass", "frost",
                 "shine", "border", "border_color", "border_alpha", "border_style", "border_on", "shadow", "depth", "gap", "height", "key_color", "text_color", "special", "font", "font_size", "font_bold", "bottom_space",
                 "logo", "logo_text", "logo_color", "badge", "space_fill", "space_color", "icons", "bar_style", "glow_size", "accent_glow", "space_fit", "space_logo", "logo_size", "liquid", "liquid_bg", "key_clear", "accent_key_color", "accent_key_text", "key_width", "border_exact", "space_glass", "bar_icon_size", "bar_side_size", "key_height", "plates", "plate_shape", "plate_border", "plate_alpha",
-                "space_alpha", "space_blur", "logo_whole", "plate_pad", "plate_shift", "plate_liquid", "bar_ring", "bar_ring_line", "bar_pad", "icon_body", "icon_body_color", "hint_size", "hint_place", "top_pad")
+                "space_alpha", "space_blur", "space_x", "space_y", "space_zoom", "logo_whole", "plate_pad", "plate_shift", "plate_liquid", "bar_ring", "bar_ring_line", "bar_pad", "icon_body", "icon_body_color", "hint_size", "hint_place", "top_pad")
         private val LOOK_SET = LOOK.toHashSet()
 
         @Volatile private var it: Prefs? = null
