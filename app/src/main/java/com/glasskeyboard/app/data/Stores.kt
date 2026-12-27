@@ -16,7 +16,8 @@ class ClipStore private constructor(context: Context) {
     private val file = File(context.noBackupFilesDir, "clips.json")
     private val pictures = File(context.filesDir, "clips")
     private val prefs = Prefs.get(context)
-    private var clips: List<Clip> = runCatching {
+    private val writer = java.util.concurrent.Executors.newSingleThreadExecutor()
+    @Volatile private var clips: List<Clip> = runCatching {
         JSONArray(file.readText()).let { a -> (0 until a.length()).map { i -> a.getJSONObject(i).let { Clip(it.getString("t"), it.getLong("at"), it.getBoolean("p"), it.optString("i").ifEmpty { null }) } } }
     }.getOrDefault(emptyList())
 
@@ -27,8 +28,8 @@ class ClipStore private constructor(context: Context) {
         return keep.sortedWith(compareByDescending<Clip> { it.pinned }.thenByDescending { it.time })
     }
     @Synchronized fun add(text: String) {
-        if (!prefs.clipboard || text.isBlank() || text.length > 20_000) return
-        put(Clip(text, System.currentTimeMillis(), false))
+        if (!prefs.clipboard || text.isBlank()) return
+        put(Clip(text.take(MAX_TEXT), System.currentTimeMillis(), false))
     }
     /** A copied picture: kept as a file of its own. */
     fun addImage(context: Context, uri: Uri) {
@@ -51,7 +52,10 @@ class ClipStore private constructor(context: Context) {
     private fun put(c: Clip) {
         val old = clips.firstOrNull { it.key == c.key }
         val rest = clips.filter { it.key != c.key }
-        save(listOf(Clip(c.text, c.time, old?.pinned == true, c.image)) + rest.filter { it.pinned } + rest.filter { !it.pinned }.take(39))
+        // Long logs add up: the oldest that are not pinned make way
+        var room = MAX_ALL - c.text.length - rest.filter { it.pinned }.sumOf { it.text.length }
+        val others = rest.filter { !it.pinned }.sortedByDescending { it.time }.take(39).takeWhile { room -= it.text.length; room >= 0 }
+        save(listOf(Clip(c.text, c.time, old?.pinned == true, c.image)) + rest.filter { it.pinned } + others)
     }
     @Synchronized fun pin(c: Clip) = save(clips.map { if (it.key == c.key) Clip(it.text, System.currentTimeMillis(), !it.pinned, it.image) else it })
     @Synchronized fun remove(c: Clip) = save(clips.filter { it.key != c.key })
@@ -59,13 +63,24 @@ class ClipStore private constructor(context: Context) {
 
     private fun save(l: List<Clip>) {
         clips = l
-        runCatching { file.writeText(JSONArray(l.map { JSONObject().put("t", it.text).put("at", it.time).put("p", it.pinned).apply { it.image?.let { i -> put("i", i) } } }).toString()) }
+        // Written in the background, one after the other: long texts would hold up the typing
+        writer.execute {
+            if (clips !== l) return@execute
+            runCatching {
+                val part = File(file.path + ".part")
+                part.writeText(JSONArray(l.map { JSONObject().put("t", it.text).put("at", it.time).put("p", it.pinned).apply { it.image?.let { i -> put("i", i) } } }).toString())
+                part.renameTo(file)
+            }
+        }
         // Pictures no longer in the list are deleted
         val used = l.mapNotNull { it.image }.toSet()
         pictures.listFiles()?.forEach { if (it.path !in used) it.delete() }
     }
 
     companion object {
+        /** The longest text kept, in letters: more than Android lets an app copy as plain text. */
+        const val MAX_TEXT = 1_000_000
+        private const val MAX_ALL = 3_000_000
         @Volatile private var it: ClipStore? = null
         fun get(context: Context): ClipStore = it ?: synchronized(this) { it ?: ClipStore(context.applicationContext).also { s -> it = s } }
     }

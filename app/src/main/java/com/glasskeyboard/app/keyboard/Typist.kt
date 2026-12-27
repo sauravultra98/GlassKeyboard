@@ -109,11 +109,25 @@ class Typist(
         val ic = connection() ?: return
         fix = null
         val from = if (start >= 0) start else if (cursor < 0) -1 else cursor - maxOf(0, selection)
-        if (compose) ic.setComposingText(text, 1) else ic.commitText(text, 1)
+        if (compose) ic.setComposingText(text, 1) else commit(ic, text)
         cursor = if (from < 0) -1 else from + text.length
         start = if (compose && text.isNotEmpty()) from else -1
         selection = 0
         lastEdit = SystemClock.uptimeMillis()
+    }
+
+    /** A long text goes over in pieces: Android drops a message to an app that is too big. */
+    private fun commit(ic: InputConnection, text: String) {
+        var i = 0
+        while (text.length - i > PIECE) {
+            // Never between the two halves of an emoji
+            val end = i + PIECE - if (text[i + PIECE - 1].isHighSurrogate()) 1 else 0
+            ic.commitText(text.substring(i, end), 1)
+            // Waits until the app has taken this piece
+            ic.getTextBeforeCursor(1, 0)
+            i = end
+        }
+        ic.commitText(if (i == 0) text else text.substring(i), 1)
     }
 
     private fun batch(f: (InputConnection) -> Unit) {
@@ -530,6 +544,7 @@ class Typist(
     }
 
     private companion object {
+        const val PIECE = 30_000  // letters per message
         val ENDS = setOf(".", ",", "!", "?", ";", ":", "।", "۔", "؟", "،")
     }
 }

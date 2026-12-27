@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.22.3
+
+- **Long texts in the clipboard**: logs and other long texts are now kept and pasted whole, up to a million letters
+
 ## v1.22.2
 
 - **Space bar picture**: choose which part of it the key shows. Drag the frame over your picture and pinch or slide to zoom, in Space bar > Background

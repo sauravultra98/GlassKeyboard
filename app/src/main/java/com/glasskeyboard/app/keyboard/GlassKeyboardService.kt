@@ -469,7 +469,8 @@ class GlassKeyboardService : InputMethodService(), Actions, PanelHost {
             lastClip = d.timestamp
             // Password managers mark what they copy
             if (d.extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true) return
-            val item = c.primaryClip?.getItemAt(0) ?: return
+            val clip = c.primaryClip ?: return
+            val item = clip.getItemAt(0)
             val uri = item.uri
             // A copied picture (not the keyboard's own): kept in the history too
             if (uri != null && d.hasMimeType("image/*")) {
@@ -477,13 +478,30 @@ class GlassKeyboardService : InputMethodService(), Actions, PanelHost {
                 worker.execute { ClipStore.get(this).addImage(this, uri); main.post { if (panelName == "clip") reopen() } }
                 return
             }
-            val t = item.text?.toString() ?: item.coerceToText(this)?.toString() ?: return
-            if (t.isBlank()) return
-            if (prefs.clipboard) ClipStore.get(this).add(t)
-            // Only what was copied just now goes in the bar, not something from long ago
-            if (prefs.clipChip && System.currentTimeMillis() - d.timestamp < CHIP_MS) offer(t)
-            if (panelName == "clip") main.post { reopen() }
-        }
+            // Some apps hand over a long text, like a log, as a file: read in the background
+            if (item.text == null && uri != null && uri.scheme == "content" && (d.hasMimeType("text/plain") || d.hasMimeType("text/html"))) {
+                worker.execute {
+                    val t = runCatching { contentResolver.openInputStream(uri)!!.bufferedReader().use { r ->
+                        val b = CharArray(ClipStore.MAX_TEXT); var n = 0
+                        while (n < b.size) { val k = r.read(b, n, b.size - n); if (k < 0) break; n += k }
+                        String(b, 0, n)
+                    } }.getOrNull() ?: return@execute
+                    main.post { if (lastClip == d.timestamp) keep(t, d.timestamp) }
+                }
+                return
+            }
+            // Several lines can come as several pieces
+            val all = (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).text }
+            keep(if (all.size > 1) all.joinToString("\n") else item.text?.toString() ?: item.coerceToText(this)?.toString() ?: return, d.timestamp)
+        }.onFailure { lastClip = 0L }  // Not read: tried again when the keyboard opens next
+    }
+
+    private fun keep(t: String, at: Long) {
+        if (t.isBlank()) return
+        if (prefs.clipboard) ClipStore.get(this).add(t)
+        // Only what was copied just now goes in the bar, not something from long ago
+        if (prefs.clipChip && System.currentTimeMillis() - at < CHIP_MS) offer(t)
+        if (panelName == "clip") main.post { reopen() }
     }
 
     // ---- What was just copied, in the bar ---------------------------------------------------------------------
@@ -535,14 +553,14 @@ class GlassKeyboardService : InputMethodService(), Actions, PanelHost {
 
     /** Like Gboard: a code from a message goes in the bar on its own, anything else as it is. */
     private fun offer(t: String) {
-        chip = Otp.find(t) ?: t.trim().takeIf { it.length <= 5000 } ?: return
+        chip = Otp.find(t) ?: t.trim()
         chipShot = null
         main.removeCallbacks(chipGone)
         main.postDelayed(chipGone, CHIP_MS)
         main.post { sync() }
     }
 
-    private fun shortChip(s: String) = s.replace(Regex("\\s+"), " ").let { if (it.length > 32) it.take(30).trimEnd() + "…" else it }
+    private fun shortChip(s: String) = s.take(200).replace(Regex("\\s+"), " ").let { if (it.length > 32) it.take(30).trimEnd() + "…" else it }
 
     // ---- Saved passwords, from the phone's password app (Android 11 and newer) ----------------------------------
 
