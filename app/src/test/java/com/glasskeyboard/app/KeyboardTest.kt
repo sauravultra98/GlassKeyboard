@@ -342,8 +342,11 @@ class KeyboardTest {
         val store = com.glasskeyboard.app.data.ClipStore.get(c)
         store.add(log)
         assertTrue("kept whole", store.list().any { it.text == log })
+        // A box of one line takes 5,000 letters at most: Android's own limit
+        type(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE)
         typist.insert(log)
-        assertTrue("pasted whole", text == log)
+        assertEquals("pasted whole", log.length, text.length)
+        assertTrue("pasted unchanged", text == log)
         for (i in 1..10) store.add("$i$log")
         assertTrue("old long texts make way", store.list().sumOf { it.text.length } <= 3_000_000)
         store.clear()
