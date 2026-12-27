@@ -336,6 +336,19 @@ class KeyboardTest {
         write(" t"); assertEquals("Hello wprld I don't know. T", text)
     }
 
+    @Test fun longLogIsKeptAndPasted() {
+        val log = (1..12_000).joinToString("\n") { "12-27 10:15:$it E/App: 😀 something failed" }
+        assertTrue("long enough to need pieces", log.length > 400_000)
+        val store = com.glasskeyboard.app.data.ClipStore.get(c)
+        store.add(log)
+        assertTrue("kept whole", store.list().any { it.text == log })
+        typist.insert(log)
+        assertTrue("pasted whole", text == log)
+        for (i in 1..10) store.add("$i$log")
+        assertTrue("old long texts make way", store.list().sumOf { it.text.length } <= 3_000_000)
+        store.clear()
+    }
+
     @Test fun suggestions() {
         write("keyb"); assertTrue(typist.suggestions.words.toString(), typist.suggestions.words.contains("Keyboard"))
         shot("suggest")
