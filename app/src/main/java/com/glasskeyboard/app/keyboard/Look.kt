@@ -547,7 +547,6 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
             BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inSampleSize = s })
         }.getOrNull()
 
-        /** Fills [r] with the picture, cutting off what does not fit. */
         /** The whole picture, as big as fits, in the middle of [r]. */
         fun contain(c: Canvas, b: Bitmap, r: RectF, paint: Paint) {
             val s = minOf(r.width() / b.width, r.height() / b.height)
@@ -555,11 +554,13 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
             c.drawBitmap(b, null, RectF(r.centerX() - w / 2, r.centerY() - h / 2, r.centerX() + w / 2, r.centerY() + h / 2), paint)
         }
 
-        fun cover(c: Canvas, b: Bitmap, r: RectF, paint: Paint) {
-            val s = maxOf(r.width() / b.width, r.height() / b.height)
+        /** Fills [r] with the picture, cutting off what does not fit. [x], [y]: which part stays, 0 to 1; [zoom]: how much bigger than needed. */
+        fun cover(c: Canvas, b: Bitmap, r: RectF, paint: Paint, x: Float = .5f, y: Float = .5f, zoom: Float = 1f) {
+            val s = maxOf(r.width() / b.width, r.height() / b.height) * zoom
             val w = b.width * s; val h = b.height * s
+            val left = r.left + (r.width() - w) * x; val top = r.top + (r.height() - h) * y
             c.save(); c.clipRect(r)
-            c.drawBitmap(b, null, RectF(r.centerX() - w / 2, r.centerY() - h / 2, r.centerX() + w / 2, r.centerY() + h / 2), paint)
+            c.drawBitmap(b, null, RectF(left, top, left + w, top + h), paint)
             c.restore()
         }
 

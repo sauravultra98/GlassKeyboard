@@ -442,6 +442,7 @@ class KeyboardTest {
             spaceFill = 3; f()
         }
         look("space_picture", false, space {})
+        look("space_picture_part", false, space { spaceX = 0; spaceY = 1000; spaceZoom = 300 })
         look("space_picture_faint_blurred", false, space { spaceAlpha = 50; spaceBlur = 60 })
         look("plates_square", false) { plates = "label,shift,delete,enter"; plateShape = 1 }
         look("key_width_130_height_80", false) { keyWidth = 130; keyHeight = 80 }

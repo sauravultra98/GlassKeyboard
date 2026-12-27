@@ -530,7 +530,7 @@ private fun SpacePage(p: Prefs) {
     val logo = picturePicker(512, true, { p.logoFile }) { p.logoWhole = false; p.logo = "picture"; p.touch() }
     var packs by remember { mutableStateOf(false) }
     if (packs) LauncherIconDialog(p) { packs = false }
-    val back = picturePicker(1200, false, { p.spaceFile }) { p.spaceFill = 3; p.touch() }
+    val back = picturePicker(1200, false, { p.spaceFile }) { p.spaceX = 500; p.spaceY = 500; p.spaceZoom = 100; p.spaceFill = 3; p.touch() }
     Group("Logo") {
         row { ChoiceRow(null, listOf("none" to "None", "google" to "G") + PackIcons.logos + listOf("icon" to "Pack icon", "language" to "Language", "text" to "My text", "picture" to "My picture"), if (p.logo.startsWith("icon:")) "icon" else p.logo, reset = p.resetFor("logo")) {
             when { it == "picture" && !p.logoFile.exists() -> logo(); it == "icon" -> { if (!p.logo.startsWith("icon:")) p.logo = "icon:smile" }; else -> p.logo = it }
@@ -558,6 +558,10 @@ private fun SpacePage(p: Prefs) {
         if (p.spaceFill == 3) {
             row { LinkRow(Icons.Rounded.Image, "Choose another picture") { back() } }
             row { ChoiceRow("Picture", listOf(0 to "Fill the space bar", 1 to "Whole picture, centred"), p.spaceFit, reset = p.resetFor("spaceFit")) { p.spaceFit = it } }
+            if (p.spaceFit == 0) {
+                row { SpacePart(p) }
+                row { SliderRow("Picture zoom", p.spaceZoom, 100..400, "Bigger shows a smaller part of the picture", reset = p.resetFor("spaceZoom")) { p.spaceZoom = it } }
+            }
             row { SliderRow("Picture opacity", p.spaceAlpha, 0..100, "Lower lets the key's glass show through", reset = p.resetFor("spaceAlpha")) { p.spaceAlpha = it } }
             row { SliderRow("Picture blur", p.spaceBlur, 0..100, "Softens the space bar picture", reset = p.resetFor("spaceBlur")) { p.spaceBlur = it } }
             row { SwitchRow(null, "Logo on top of the picture", "The logo you chose above, over the picture", p.spaceLogo, reset = p.resetFor("spaceLogo")) { p.spaceLogo = it } }

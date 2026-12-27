@@ -446,11 +446,13 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
         // A plate that fills the key keeps to the key's own shape
         c.save(); if (p.platePad > 30 && plateFor(k)) c.clipPath(k.path)
         when {
-            k.icon != null && plateFor(k) -> { val s = 24 * u * (.5f + p.fontSize / 200f) * p.iconSize / 100f; plate(c, r, s, s, color, true)
+            k.icon != null && plateFor(k) -> { val full = 24 * u * (.5f + p.fontSize / 200f) * p.iconSize / 100f; plate(c, r, full, full, color, true)
+                // The emoji face is a smaller icon, on a plate as big as the others
+                val s = if (k.act == "emoji") full * EMOJI else full
                 // Delete is a lopsided shape: what is drawn is centred on the plate, not its box
                 val (mx, my) = if (k.icon == "del") Icons.middle(context, p.icons, "del", p.plateShape == 2) else 0f to 0f
                 drawIcon(c, if (k.act == "shift" && shift == 2) "caps" else k.icon, r.centerX() - mx * s, r.centerY() - my * s, s, color) }
-            k.icon != null -> drawIcon(c, if (k.act == "shift" && shift == 2) "caps" else k.icon, r.centerX(), r.centerY(), 24 * u * (.5f + p.fontSize / 200f) * p.iconSize / 100f, color)
+            k.icon != null -> drawIcon(c, if (k.act == "shift" && shift == 2) "caps" else k.icon, r.centerX(), r.centerY(), 24 * u * (.5f + p.fontSize / 200f) * p.iconSize / 100f * (if (k.act == "emoji") EMOJI else 1f), color)
             k.label != null && plateFor(k) -> plumpyLabel(c, k.label, r, 17 * fs, color)
             k.label != null -> drawText(c, k.label, r.centerX(), r.centerY(), 17 * fs, color, r.width() * .8f)
             else -> {
@@ -481,9 +483,10 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
         val ground = when (p.spaceFill) { 1 -> look.accent; 2 -> p.spaceColor; else -> 0 }
         look.glass(c, k.path, r, if (ground != 0) ground else if (p.spaceGlass == 1) look.solidKey else null, pressed, edge = look.edgeFor(false))
         val photo = look.spacePicture
+        if (r.height() > 0) spaceRatio = r.width() / r.height()
         if (photo != null) {
             val pen = Paint(Paint.FILTER_BITMAP_FLAG).apply { alpha = 255 * p.spaceAlpha.coerceIn(0, 100) / 100 }
-            c.save(); c.clipPath(k.path); if (p.spaceFit == 1) Look.contain(c, photo, r, pen) else Look.cover(c, photo, r, pen); c.restore()
+            c.save(); c.clipPath(k.path); if (p.spaceFit == 1) Look.contain(c, photo, r, pen) else Look.cover(c, photo, r, pen, p.spaceX.coerceIn(0, 1000) / 1000f, p.spaceY.coerceIn(0, 1000) / 1000f, p.spaceZoom.coerceIn(100, 400) / 100f); c.restore()
             // The picture covers the glass's own pressed look: show the press on top of it
             if (pressed) { ink.style = Paint.Style.FILL; ink.color = if (look.dark) 0x33FFFFFF else 0x22000000; c.drawPath(k.path, ink) }
         }
@@ -1119,8 +1122,12 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
     fun find(what: String): Pair<Float, Float>? =
         (keys.firstOrNull { it.act == what || it.act == null && it.out == what }?.r ?: bar.firstOrNull { it.act == what || it.text == what }?.r)?.let { it.centerX() to it.centerY() }
 
-    private companion object {
+    companion object {
+        /** The shape of the space bar as last drawn, for choosing the part of a picture in the settings. */
+        @Volatile var spaceRatio = 4.4f
+            private set
         val EMOJI_ROW = listOf("😂", "❤️", "👍", "😊", "🙏", "😭", "🔥", "😍", "🥰", "😅")
+        private const val EMOJI = .8f
         const val TOP = 5f
         const val BAR = 36f
         val MIDDLE = intArrayOf(1, 0, 2)

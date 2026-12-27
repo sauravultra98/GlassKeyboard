@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.22.2
+
+- **Space bar picture**: choose which part of it the key shows. Drag the frame over your picture and pinch or slide to zoom, in Space bar > Background
+- **Emoji key**: its icon is 20% smaller
+
 ## v1.22.1
 
 - **Copied text and screenshots in the top bar**: tap beside it, or its cross, to hide it. It stays in the clipboard

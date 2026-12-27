@@ -35,5 +35,14 @@ class SettingsLookTest {
 
     @Test fun home() = shot("", "home")
     @Test fun space() = shot("space", "space")
+    @Config(qualifiers = "w412dp-h2000dp-night-420dpi")
+    @Test fun spacePicture() {
+        val p = Prefs.get(org.robolectric.RuntimeEnvironment.getApplication())
+        val b = Bitmap.createBitmap(800, 600, Bitmap.Config.ARGB_8888)
+        for (x in 0 until 800) for (y in 0 until 600) b.setPixel(x, y, android.graphics.Color.rgb(x * 255 / 800, y * 255 / 600, if ((x / 100 + y / 100) % 2 == 0) 200 else 60))
+        p.spaceFile.parentFile?.mkdirs(); p.spaceFile.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+        p.spaceFill = 3; p.spaceX = 200; p.spaceY = 800; p.spaceZoom = 150; p.spaceLogo = false
+        shot("space", "space_picture")
+    }
     @Test fun typing() = shot("typing", "typing")
 }

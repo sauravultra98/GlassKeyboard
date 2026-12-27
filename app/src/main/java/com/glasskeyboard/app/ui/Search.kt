@@ -97,6 +97,7 @@ internal val SEARCH = listOf(
     Find("Space bar colour", "", "space", "Background", "", { p -> ColourRow("Space bar colour", p.spaceColor, false, reset = p.resetFor("spaceColor")) { p.spaceColor = it } }),
     Find("Choose another picture", "", "space", "Background", "", null),
     Find("Picture", "", "space", "Background", "Fill the space bar Whole picture, centred", { p -> ChoiceRow("Picture", listOf(0 to "Fill the space bar", 1 to "Whole picture, centred"), p.spaceFit, reset = p.resetFor("spaceFit")) { p.spaceFit = it } }),
+    Find("Picture zoom", "Bigger shows a smaller part of the picture", "space", "Background", "", { p -> SliderRow("Picture zoom", p.spaceZoom, 100..400, "Bigger shows a smaller part of the picture", reset = p.resetFor("spaceZoom")) { p.spaceZoom = it } }),
     Find("Picture opacity", "Lower lets the key's glass show through", "space", "Background", "", { p -> SliderRow("Picture opacity", p.spaceAlpha, 0..100, "Lower lets the key's glass show through", reset = p.resetFor("spaceAlpha")) { p.spaceAlpha = it } }),
     Find("Picture blur", "Softens the space bar picture", "space", "Background", "", { p -> SliderRow("Picture blur", p.spaceBlur, 0..100, "Softens the space bar picture", reset = p.resetFor("spaceBlur")) { p.spaceBlur = it } }),
     Find("Logo on top of the picture", "The logo you chose above, over the picture", "space", "Background", "", { p -> SwitchRow(null, "Logo on top of the picture", "The logo you chose above, over the picture", p.spaceLogo, reset = p.resetFor("spaceLogo")) { p.spaceLogo = it } }),
