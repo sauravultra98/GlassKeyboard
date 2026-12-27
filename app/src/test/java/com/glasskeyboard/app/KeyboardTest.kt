@@ -318,6 +318,8 @@ class KeyboardTest {
         shot("bar_copied_code")
         v.chip = "https://github.com/sauravultra98/Gla…"
         shot("bar_copied_text")
+        tap("chip_close"); assertEquals("chip_close", acts.last())
+        tap("chip"); assertEquals("chip", acts.last())
         v.chip = null
         v.covered = true
         shot("bar_covered_for_passwords")

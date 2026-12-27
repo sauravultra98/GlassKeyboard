@@ -20,8 +20,8 @@ android {
         applicationId = "com.glasskeyboard.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 29
-        versionName = "1.22.0"
+        versionCode = 30
+        versionName = "1.22.1"
     }
 
     signingConfigs {

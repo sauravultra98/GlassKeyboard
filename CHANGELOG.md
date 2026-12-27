@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.22.1
+
+- **Copied text and screenshots in the top bar**: tap beside it, or its cross, to hide it. It stays in the clipboard
+- **Background glow size** now goes down to 4
+
 ## v1.22.0
 
 - **Search shows the settings themselves**: change a switch, slider, choice or colour right in the results

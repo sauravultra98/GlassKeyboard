@@ -381,6 +381,8 @@ class GlassKeyboardService : InputMethodService(), Actions, PanelHost {
                 if (shot != null) { chipShot = null; chip = null; main.removeCallbacks(chipGone); worker.execute { val f = Shots.copy(this, shot); main.post { if (f != null) sendImage(f); sync() } } }
                 else chip?.let { s -> chip = null; main.removeCallbacks(chipGone); typed(); typist.insert(s); sync() }
             }
+            // Only off the bar: the clipboard keeps it
+            "chip_close" -> { main.removeCallbacks(chipGone); chipGone.run() }
             "allow_shots" -> app("shots")
             "grid", "clip", "sticker", "gif", "palette", "edit", "languages", "emoji" -> if (panel != null && panelName == name) { close(); sync() } else open(name)
             "search" -> { close(); search = StringBuilder(); view?.setKeys(page = "abc"); sync() }
