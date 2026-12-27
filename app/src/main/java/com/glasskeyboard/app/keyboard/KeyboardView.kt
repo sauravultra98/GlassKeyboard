@@ -337,7 +337,17 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
             val copied = chip
             // Like Gboard: something just copied takes the place of the buttons, ready to paste
             if (covered) Unit
-            else if (copied != null) l.add(Item(at(r.left + grid, r.width() - grid - mic), "chip", "clip", copied))
+            else if (copied != null) {
+                // A tap beside it, or on its cross, only takes it off the bar: it stays in the clipboard
+                val room = r.width() - grid - mic
+                ink.textSize = 15 * u; ink.typeface = look.font; ink.isFakeBoldText = false
+                val w = min(room - 24 * u, 72 * u + ink.measureText(copied.replace('\n', ' ')))
+                val x = r.left + grid + (room - w) / 2
+                val cross = 32 * u
+                l.add(Item(at(x, w - cross), "chip", "clip", copied))
+                l.add(Item(at(x + w - cross, r.left + grid + room - (x + w - cross)), "chip_close", "close"))
+                l.add(Item(at(r.left + grid, x - r.left - grid), "chip_close"))
+            }
             else {
                 val w = (r.width() - grid - mic) / tools.size.coerceAtLeast(1)
                 tools.forEachIndexed { i, s ->
@@ -675,6 +685,7 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
             val r = it.r
             val cx = r.centerX(); val cy = r.centerY()
             if (it.act == "chip") { drawChip(c, it); continue }
+            if (it.act == "chip_close") { if (it.icon != null) drawIcon(c, it.icon, r.left + 14 * u, cy, 12 * u, if (it === pressedItem) look.text else look.text2); continue }
             // The ends sit in round buttons; the back arrow before the words is filled with the theme colour, like Gboard
             val back = it.act == "tools" && p.barStyle == 0
             val end = it.act in ENDS
@@ -729,15 +740,14 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
     private fun drawChip(c: Canvas, it: Item) {
         val r = it.r
         val text = it.text!!.replace('\n', ' ')
-        ink.textSize = 15 * u; ink.typeface = look.font
-        val w = minOf(r.width() - 12 * u, 44 * u + ink.measureText(text))
-        val q = RectF(r.centerX() - w / 2, r.top + 7 * u, r.centerX() + w / 2, r.bottom - 7 * u)
+        // The cross at its end is a button of its own
+        val q = RectF(r.left, r.top + 7 * u, r.right + 32 * u, r.bottom - 7 * u)
         ink.style = Paint.Style.FILL
         ink.color = ColorUtils.setAlphaComponent(look.accent, if (look.dark) 64 else 44)
         c.drawRoundRect(q, q.height() / 2, q.height() / 2, ink)
         if (it === pressedItem) { ink.color = if (look.dark) 0x26FFFFFF else 0x16000000; c.drawRoundRect(q, q.height() / 2, q.height() / 2, ink) }
         drawIcon(c, chipIcon, q.left + 19 * u, q.centerY(), 16 * u, look.text)
-        drawText(c, text, q.left + 34 * u, q.centerY(), 15 * u, look.text, q.width() - 44 * u, left = true)
+        drawText(c, text, q.left + 34 * u, q.centerY(), 15 * u, look.text, r.width() - 38 * u, left = true)
     }
 
     private fun drawBubble(c: Canvas, f: Finger) {
@@ -1124,7 +1134,7 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
         val NAMES = mapOf(
             "space" to "Space", "enter" to "Enter", "delete" to "Delete", "shift" to "Shift", "sym" to "Symbols", "sym2" to "More symbols", "abc" to "Letters", "emoji" to "Emoji",
             "grid" to "All tools", "clip" to "Clipboard", "sticker" to "Stickers", "gif" to "GIFs", "gear" to "Settings", "palette" to "Themes", "mic" to "Voice typing",
-            "tools" to "Show tools", "language" to "Next language", "search_close" to "Close search", "none" to "Emoji search",
+            "tools" to "Show tools", "language" to "Next language", "search_close" to "Close search", "chip_close" to "Hide what was copied", "none" to "Emoji search",
         )
         val SPOKEN = mapOf(
             "," to "Comma", "." to "Full stop", "?" to "Question mark", "!" to "Exclamation mark", "'" to "Apostrophe", "@" to "At", "#" to "Hash", "-" to "Dash", "_" to "Underscore",

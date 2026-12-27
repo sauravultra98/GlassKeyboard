@@ -438,7 +438,7 @@ private fun ThemePage(p: Prefs) {
                 row { ColourRow("In dark mode", p.plainDark, false, "Black, dark grey or any colour", reset = p.resetFor("plainDark")) { p.plainDark = it } }
             } else {
                 row { SliderRow("Glow", p.glow, hint = "The soft colours behind the glass", reset = p.resetFor("glow")) { p.glow = it } }
-                row { SliderRow("Glow size", p.glowSize, 40..220, "How far and how softly the colours spread", reset = p.resetFor("glowSize")) { p.glowSize = it } }
+                row { SliderRow("Glow size", p.glowSize, 4..220, "How far and how softly the colours spread", reset = p.resetFor("glowSize")) { p.glowSize = it } }
             }
         }
     }
