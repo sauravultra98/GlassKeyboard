@@ -4,7 +4,7 @@
 
 - **Keys match the space bar**: with Other keys on, each key shows a piece of the space bar's picture at the same size, not the whole picture made tiny
 - **Behind the keys**: the space bar's background on the whole keyboard too, in Space bar > Same look elsewhere
-- **Screenshot and copied text in the top bar**: a quiet grey pill, without the theme colour
+- **Screenshot and copied text in the top bar**: the same background as the bar's buttons, without the theme colour
 - **Deleting a screenshot from the clipboard**: it has its own cross, and the bin clears it too. It leaves the top bar and does not come back; the picture stays in your gallery
 
 ## v1.23.0

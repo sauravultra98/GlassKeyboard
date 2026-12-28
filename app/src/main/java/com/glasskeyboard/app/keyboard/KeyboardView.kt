@@ -819,7 +819,7 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
             val r = it.r
             val cx = r.centerX(); val cy = r.centerY()
             if (it.act == "chip") { drawChip(c, it); continue }
-            if (it.act == "chip_close") { if (it.icon != null) drawIcon(c, it.icon, r.left + 14 * u, cy, 12 * u, if (it === pressedItem) main else faint); continue }
+            if (it.act == "chip_close") { if (it.icon != null) drawIcon(c, it.icon, r.left + 14 * u, cy, 12 * u, if (it === pressedItem) chipInk() else ColorUtils.setAlphaComponent(chipInk(), 190)); continue }
             if (p.likeBar && p.likeText && it.word < 0 && it.icon != null) {
                 // Its buttons the way the space bar's logo is drawn
                 val rad = min(20 * u * p.logoSize.coerceIn(50, 250) / 100f, min(r.width(), r.height()) / 2 - 2 * u)
@@ -880,6 +880,11 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
         }
     }
 
+    /** The background of the bar's buttons, for the pill between them; -1 when they have none. */
+    private fun chipStyle() = when (p.barButtons) { 1, 2 -> p.barFill; 3 -> p.barFillCentre; else -> -1 }
+    /** Glass and frosted white are the theme's own ground; the others let the bar through. */
+    private fun chipInk() = when (chipStyle()) { -1, 2, 3 -> barInk(); else -> look.text }
+
     /** The copied text in a soft pill: the clipboard icon, then the text on one line. */
     private fun drawChip(c: Canvas, it: Item) {
         val r = it.r
@@ -887,12 +892,23 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
         // The cross at its end is a button of its own
         val q = RectF(r.left, r.top + 7 * u, r.right + 32 * u, r.bottom - 7 * u)
         ink.style = Paint.Style.FILL
-        // Quiet, without the theme colour
-        ink.color = ColorUtils.setAlphaComponent(barInk(), if (look.dark) 36 else 26)
-        c.drawRoundRect(q, q.height() / 2, q.height() / 2, ink)
+        // The background the bar's buttons have, never in the theme colour
+        val main = chipInk()
+        val rad = q.height() / 2
+        when (chipStyle()) {
+            -1 -> { ink.color = ColorUtils.setAlphaComponent(main, if (look.dark) 36 else 26); c.drawRoundRect(q, rad, rad, ink) }
+            2 -> {
+                ink.style = Paint.Style.STROKE; ink.strokeWidth = 1.3f * u * p.barRingLine.coerceIn(30, 300) / 100f; ink.color = ColorUtils.setAlphaComponent(main, 110)
+                c.drawRoundRect(q, rad, rad, ink); ink.style = Paint.Style.FILL
+            }
+            3 -> { ink.color = ColorUtils.setAlphaComponent(main, if (look.dark) 34 else 22); c.drawRoundRect(q, rad, rad, ink) }
+            6 -> { ink.color = if (look.dark) 0x38FFFFFF else 0xC8FFFFFF.toInt(); c.drawRoundRect(q, rad, rad, ink) }
+            8 -> look.glass(c, look.pill(q), q)
+            else -> look.glass(c, look.pill(q), q, null, flat = true)
+        }
         if (it === pressedItem) { ink.color = if (look.dark) 0x26FFFFFF else 0x16000000; c.drawRoundRect(q, q.height() / 2, q.height() / 2, ink) }
-        drawIcon(c, chipIcon, q.left + 19 * u, q.centerY(), 16 * u, barInk())
-        drawText(c, text, q.left + 34 * u, q.centerY(), 15 * u, barInk(), r.width() - 38 * u, left = true)
+        drawIcon(c, chipIcon, q.left + 19 * u, q.centerY(), 16 * u, main)
+        drawText(c, text, q.left + 34 * u, q.centerY(), 15 * u, main, r.width() - 38 * u, left = true)
     }
 
     private fun drawBubble(c: Canvas, f: Finger) {

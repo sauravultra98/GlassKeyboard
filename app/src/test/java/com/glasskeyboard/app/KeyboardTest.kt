@@ -340,6 +340,10 @@ class KeyboardTest {
         val blue = middle(); shot("bar_screenshot")
         p.accent = 0xFFFF2200.toInt()
         assertEquals("the pill is the same with any theme colour", blue, middle())
+        // Also when the buttons themselves are in the theme colour
+        p.barFill = 1; val red = middle(); p.accent = 0xFF2266FF.toInt()
+        assertEquals("not in the theme colour with coloured buttons", red, middle())
+        p.barFill = 2; middle(); shot("bar_screenshot_outline")
     }
 
     @Test fun deletedScreenshotsStayAway() {
