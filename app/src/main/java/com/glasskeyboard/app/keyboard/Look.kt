@@ -175,9 +175,10 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
     private fun prepare(width: Int, height: Int) {
         if (width == w && height == h && sharp != null) return
         w = width; h = height
+        val space = if (p.likeBack) spacePicture else null
         val photo = if (p.photo && !black) decode(p.photoFile, width) else null
         // Soft colours need few pixels; a photo is drawn sharp
-        val s = if (photo != null && p.photoBlur == 0) 1f else 4f
+        val s = if (photo != null && p.photoBlur == 0 || space != null && p.spaceBlur == 0) 1f else 4f
         val b = Bitmap.createBitmap((width / s).toInt().coerceAtLeast(1), (height / s).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
         val c = Canvas(b)
         c.scale(1 / s, 1 / s)
@@ -196,6 +197,7 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
                 c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
             }
         }
+        if (p.likeBack) spaceBack(c, space, RectF(0f, 0f, width.toFloat(), height.toFloat()))
         sharp = b
         sharpShader = BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).also { it.setLocalMatrix(Matrix().apply { setScale(s, s) }) }
         // What the keys show: the same picture, blurred by the frost level
@@ -205,6 +207,32 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
         frosted = f
         frostShader = if (p.frost == 0) BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).also { it.setLocalMatrix(Matrix().apply { setScale(s, s) }) }
         else BitmapShader(f, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).also { it.setLocalMatrix(Matrix().apply { setScale(width / f.width.toFloat(), height / f.height.toFloat()) }) }
+    }
+
+    /** The space bar's background over the whole keyboard; the glass of the keys then shows it too. */
+    private fun spaceBack(c: Canvas, photo: Bitmap?, r: RectF) {
+        when {
+            p.spaceFill == 1 -> c.drawColor(ColorUtils.setAlphaComponent(accent, 255))
+            p.spaceFill == 2 -> c.drawColor(p.spaceColor)
+            p.spaceGlass == 1 -> c.drawColor(solidKey)
+            photo == null -> { c.drawColor(haze); c.drawColor(keyFill) }
+        }
+        if (photo == null) return
+        val pen = Paint(Paint.FILTER_BITMAP_FLAG).apply { alpha = 255 * p.spaceAlpha.coerceIn(0, 100) / 100 }
+        if (p.spaceFit == 1) contain(c, photo, r, pen)
+        else cover(c, photo, r, pen, p.spaceX.coerceIn(0, 1000) / 1000f, p.spaceY.coerceIn(0, 1000) / 1000f, p.spaceZoom.coerceIn(100, 400) / 100f)
+    }
+
+    /** What can be read straight on the background, at its top where the bar is. */
+    val backInk: Int by lazy {
+        val b = sharp
+        if (!p.likeBack || b == null) text else {
+            var sum = 0.0
+            for (i in 0 until 16) for (j in 0 until 4) sum += ColorUtils.calculateLuminance(b.getPixel(b.width * (2 * i + 1) / 32, b.height * (2 * j + 1) / 64) or 0xFF000000.toInt())
+            val light = sum / 64 > .36
+            // The theme's own colour where that can be read
+            if (light == ColorUtils.calculateLuminance(text or 0xFF000000.toInt()) < .36) text else if (light) 0xFF16181A.toInt() else Color.WHITE
+        }
     }
 
     private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)

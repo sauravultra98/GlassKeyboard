@@ -328,7 +328,7 @@ class Panels(private val context: Context, private val look: Look, private val h
     private fun clips(): View {
         val store = ClipStore.get(context)
         val clips = store.list()
-        val clear = iconButton("trash", "Delete all that are not pinned", 18f, look.text2) { store.clear(); host.reopen() }
+        val clear = iconButton("trash", "Delete all that are not pinned", 18f, look.text2) { store.clear(); host.act("shot_gone") }
         if (!p.clipboard) return empty("Clipboard history is off", "Turn on") { p.clipboard = true; host.reopen() }
         // Like Gboard: the screenshots just taken come first
         val askShots = p.clipShots && !Shots.allowed(context)
@@ -372,6 +372,7 @@ class Panels(private val context: Context, private val look: Look, private val h
             }
             line.addView(v, LinearLayout.LayoutParams(dp(62f), match).apply { marginEnd = dp(7f) })
             line.addView(text("Screenshot just taken\nTap to send", 12.5f, look.text2).apply { setLineSpacing(0f, 1.15f) })
+            line.addView(iconButton("close", "Delete from the clipboard", 14f, look.text2) { host.act("shot_gone") }, LinearLayout.LayoutParams(dp(40f), dp(40f)).apply { marginStart = dp(8f) })
             // Small pictures are read in the background, so the panel opens at once
             LOADER.execute { val b = Shots.thumb(context, uri, dp(140f)); if (b != null) v.post { v.setImageBitmap(b) } }
         }

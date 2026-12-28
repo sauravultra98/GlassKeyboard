@@ -327,6 +327,31 @@ class KeyboardTest {
         assertTrue("room between the grid and the microphone: $m", m.width() > 600 && m.left > 0)
     }
 
+    @Test fun screenshotChipHasNoAccent() {
+        p.mode = 1; p.plain = true
+        fun middle(): Int {
+            v.setLook(Look.of(c, p)); lay(v); v.chip = "Screenshot"
+            val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); v.draw(Canvas(b))
+            val (x, y) = v.find("chip")!!
+            // Inside the pill, above its text
+            return b.getPixel(x.toInt(), (y - v.barMiddle().height() * .26f).toInt())
+        }
+        p.accent = 0xFF2266FF.toInt(); p.colorSource = 2; p.accentOnly = true
+        val blue = middle(); shot("bar_screenshot")
+        p.accent = 0xFFFF2200.toInt()
+        assertEquals("the pill is the same with any theme colour", blue, middle())
+        // Also when the buttons themselves are in the theme colour
+        p.barFill = 1; val red = middle(); p.accent = 0xFF2266FF.toInt()
+        assertEquals("not in the theme colour with coloured buttons", red, middle())
+        p.barFill = 2; middle(); shot("bar_screenshot_outline")
+    }
+
+    @Test fun deletedScreenshotsStayAway() {
+        val now = System.currentTimeMillis() / 1000
+        com.glasskeyboard.app.data.Shots.dismiss(c)
+        assertTrue("remembered", p.sp.getLong(com.glasskeyboard.app.data.Shots.GONE, 0L) >= now)
+    }
+
     @Test fun typesAndCorrects() {
         assertEquals("starts with a capital", 1, typist.shift)
         write("hello wprld ")
@@ -474,6 +499,10 @@ class KeyboardTest {
         look("like_space_accent_no_badge", true) { likeColoured = true; likeBar = true; badge = false; spaceFill = 1 }
         look("like_space_picture", false, space { likeKeys = true; likeColoured = true; likeBar = true })
         look("like_space_no_logo", false, space { likeKeys = true; likeBar = true; likeText = false; spaceBlur = 50 })
+        look("like_space_behind", false, space { likeKeys = true; likeBar = true; likeBack = true })
+        look("like_space_behind_glass_keys_dark", true, space { likeBack = true; spaceBlur = 40 })
+        look("like_space_behind_accent", false) { likeBack = true; spaceFill = 1 }
+        look("like_space_behind_plain", false) { likeBack = true }
         look("plates_square", false) { plates = "label,shift,delete,enter"; plateShape = 1 }
         look("key_width_130_height_80", false) { keyWidth = 130; keyHeight = 80 }
         look("translucent_glass_off_dark", true) { glassOn = false; keyClear = 100; preset = "crimson" }
