@@ -30,10 +30,22 @@ object Shots {
     /** Like Gboard: only the screenshot just taken, in the last [seconds]; null when there is none. */
     fun latest(c: Context, seconds: Long): Uri? = recent(c, seconds, 1).firstOrNull()
 
+    /** Deleted from the clipboard: what was taken up to now does not come back. The pictures themselves stay in the gallery. */
+    fun dismiss(c: Context) = Prefs.get(c).sp.edit().putLong(GONE, System.currentTimeMillis() / 1000).apply()
+    const val GONE = "shots_gone"
+
+    /** False once the picture was deleted from the phone. */
+    fun exists(c: Context, uri: Uri): Boolean = runCatching {
+        c.contentResolver.query(uri, arrayOf(MediaStore.Images.Media._ID), null, null, null)?.use { it.moveToFirst() }
+    }.getOrNull() ?: true
+
     /** Newest first, taken in the last [seconds]. */
     fun recent(c: Context, seconds: Long, max: Int = 12): List<Uri> {
         if (!allowed(c)) return emptyList()
-        val since = System.currentTimeMillis() / 1000 - seconds
+        val now = System.currentTimeMillis() / 1000
+        // A time still to come means the clock was set back: it counts for nothing
+        val gone = Prefs.get(c).sp.getLong(GONE, 0L).takeIf { it <= now } ?: 0L
+        val since = maxOf(now - seconds, gone + 1)
         val col = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
         val (where, args) = if (Build.VERSION.SDK_INT >= 29)
             "(${MediaStore.Images.Media.RELATIVE_PATH} LIKE ? OR ${MediaStore.Images.Media.BUCKET_DISPLAY_NAME} LIKE ?) AND ${MediaStore.Images.Media.DATE_ADDED} >= ?" to arrayOf("%Screenshot%", "%Screenshot%", "$since")

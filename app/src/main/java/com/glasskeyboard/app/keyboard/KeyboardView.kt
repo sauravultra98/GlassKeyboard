@@ -443,7 +443,7 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
         val like = like(k)
         // The keys' own picture: also under the space bar's look, unless that brings a colour or picture itself
         val pic = if (!like || p.spaceFill == 0) keysPicture(k) else null
-        val ground = if (like) spaceGround(c, k.path, r, pressed, look.edgeFor(k.accent)) else {
+        val ground = if (like) spaceGround(c, k.path, r, pressed, look.edgeFor(k.accent), spaceWindow(r)) else {
             look.glass(c, k.path, r, if (k.accent) look.accentFill() else null, pressed, edge = look.edgeFor(k.accent)); 0
         }
         if (pic != null) drawKeysPicture(c, k, pic, pressed)
@@ -575,14 +575,26 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
     /** A picture covers the glass's own pressed look: the press shows on top of it. */
     private fun pressOver(c: Canvas, path: Path) { ink.style = Paint.Style.FILL; ink.color = if (look.dark) 0x33FFFFFF else 0x22000000; c.drawPath(path, ink) }
 
+    /** Where the space bar's picture lies for the key at [r]: as big as on the space bar, so the key shows a piece of it and not all of it made tiny. */
+    private fun spaceWindow(r: RectF): RectF {
+        val s = keys.firstOrNull { it.act == "space" }?.r
+        if (s == null || p.spaceFit == 1) return r
+        val w = maxOf(s.width(), r.width()); val h = maxOf(s.height(), r.height())
+        // Keys on the left show its left part, keys on the right its right part
+        val left = keys.minOf { it.r.left }; val room = keys.maxOf { it.r.right } - left - r.width()
+        val x = r.left - (w - r.width()) * (if (room > 0) ((r.left - left) / room).coerceIn(0f, 1f) else .5f)
+        val y = r.centerY() - h / 2
+        return RectF(x, y, x + w, y + h)
+    }
+
     /** The space bar's background, on itself or on another key or the top bar; returns its colour, 0 for glass or a picture. */
-    private fun spaceGround(c: Canvas, path: Path, r: RectF, pressed: Boolean, edge: Boolean): Int {
+    private fun spaceGround(c: Canvas, path: Path, r: RectF, pressed: Boolean, edge: Boolean, area: RectF = r): Int {
         val ground = when (p.spaceFill) { 1 -> look.accent; 2 -> p.spaceColor; else -> 0 }
         look.glass(c, path, r, if (ground != 0) ground else if (p.spaceGlass == 1) look.solidKey else null, pressed, edge = edge)
         val photo = look.spacePicture
         if (photo != null) {
             val pen = Paint(Paint.FILTER_BITMAP_FLAG).apply { alpha = 255 * p.spaceAlpha.coerceIn(0, 100) / 100 }
-            c.save(); c.clipPath(path); if (p.spaceFit == 1) Look.contain(c, photo, r, pen) else Look.cover(c, photo, r, pen, p.spaceX.coerceIn(0, 1000) / 1000f, p.spaceY.coerceIn(0, 1000) / 1000f, p.spaceZoom.coerceIn(100, 400) / 100f); c.restore()
+            c.save(); c.clipPath(path); if (p.spaceFit == 1) Look.contain(c, photo, r, pen) else Look.cover(c, photo, area, pen, p.spaceX.coerceIn(0, 1000) / 1000f, p.spaceY.coerceIn(0, 1000) / 1000f, p.spaceZoom.coerceIn(100, 400) / 100f); c.restore()
             if (pressed) pressOver(c, path)
         }
         return ground
@@ -692,6 +704,8 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
         val b = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val c = Canvas(b)
         look.drawBackground(c, width, height)
+        // A panel's words stand right on the background: the space bar's picture is held back there
+        if (p.likeBack && panel) c.drawColor(ColorUtils.setAlphaComponent(look.top, 175))
         // Flat like Gboard: the buttons sit on the background; or a glass bar behind them
         // Or the same as the space bar
         if (p.likeBar) spaceGround(c, look.pill(barRect, barRect.height() / 2 * (if (p.spaceRound >= 0) p.spaceRound else 100) / 100f), barRect, false, look.edgeFor(false))
@@ -788,7 +802,8 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
 
     /** What stands on the top bar: readable on the space bar's background when the bar has that. */
     private fun barInk(): Int {
-        if (!p.likeBar) return look.text
+        // Straight on the background, or on a bar it shows through
+        if (!p.likeBar) return if (p.likeBack && !panel && p.barStyle != 1 && p.barStyle != 2) look.backInk else look.text
         val ground = when (p.spaceFill) { 1 -> look.accent; 2 -> p.spaceColor; else -> 0 }
         return if (ground != 0 || look.spacePicture != null) onGround(ground) else look.text
     }
@@ -872,7 +887,8 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
         // The cross at its end is a button of its own
         val q = RectF(r.left, r.top + 7 * u, r.right + 32 * u, r.bottom - 7 * u)
         ink.style = Paint.Style.FILL
-        ink.color = ColorUtils.setAlphaComponent(look.accent, if (look.dark) 64 else 44)
+        // Quiet, without the theme colour
+        ink.color = ColorUtils.setAlphaComponent(barInk(), if (look.dark) 36 else 26)
         c.drawRoundRect(q, q.height() / 2, q.height() / 2, ink)
         if (it === pressedItem) { ink.color = if (look.dark) 0x26FFFFFF else 0x16000000; c.drawRoundRect(q, q.height() / 2, q.height() / 2, ink) }
         drawIcon(c, chipIcon, q.left + 19 * u, q.centerY(), 16 * u, barInk())

@@ -319,7 +319,7 @@ class GlassKeyboardService : InputMethodService(), Actions, PanelHost {
     companion object {
         const val CHIP_MS = 90_000L
         /** Settings that change nothing on the keys. */
-        private val QUIET = setOf("recent_emoji", "skin_tone", "night_made")
+        private val QUIET = setOf("recent_emoji", "skin_tone", "night_made", Shots.GONE, "last_clip")
     }
 
     private fun say(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
@@ -383,6 +383,8 @@ class GlassKeyboardService : InputMethodService(), Actions, PanelHost {
             }
             // Only off the bar: the clipboard keeps it
             "chip_close" -> { main.removeCallbacks(chipGone); chipGone.run() }
+            // Deleted in the clipboard: off the bar too
+            "shot_gone" -> { Shots.dismiss(this); if (chipShot != null) { main.removeCallbacks(chipGone); chipGone.run() }; reopen() }
             "allow_shots" -> app("shots")
             "grid", "clip", "sticker", "gif", "palette", "edit", "languages", "emoji" -> if (panel != null && panelName == name) { close(); sync() } else open(name)
             "search" -> { close(); search = StringBuilder(); view?.setKeys(page = "abc"); sync() }
@@ -459,7 +461,10 @@ class GlassKeyboardService : InputMethodService(), Actions, PanelHost {
 
     // ---- Clipboard --------------------------------------------------------------------------------------------
 
-    private var lastClip = 0L
+    /** Remembered when the keyboard starts anew: what was deleted from the history is not taken in again. */
+    private var lastClip: Long
+        get() = prefs.sp.getLong("last_clip", 0L)
+        set(v) = prefs.sp.edit().putLong("last_clip", v).apply()
     private fun saveClip() {
         if (!prefs.clipboard && !prefs.clipChip) return
         runCatching {
@@ -515,6 +520,7 @@ class GlassKeyboardService : InputMethodService(), Actions, PanelHost {
     private val shotWatcher = object : android.database.ContentObserver(main) {
         private var lastLook = 0L
         override fun onChange(self: Boolean) {
+            checkShot()
             // Many changes come at once when a picture is saved: look at most once a second
             val now = android.os.SystemClock.uptimeMillis()
             if (now - lastLook < 1000) return
@@ -533,6 +539,11 @@ class GlassKeyboardService : InputMethodService(), Actions, PanelHost {
             }
         }
     }
+    /** A screenshot deleted from the phone leaves the bar as well. */
+    private fun checkShot() {
+        val u = chipShot ?: return
+        worker.execute { if (!Shots.exists(this, u)) main.post { if (chipShot == u) { main.removeCallbacks(chipGone); chipGone.run(); if (panelName == "clip") reopen() } } }
+    }
     /** Only while the keyboard is open: a watcher running all the time would wake for every picture any app saves. */
     private var watching = false
     private fun watchShots(on: Boolean) {
@@ -542,6 +553,7 @@ class GlassKeyboardService : InputMethodService(), Actions, PanelHost {
         runCatching {
             if (on) {
                 contentResolver.registerContentObserver(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, true, shotWatcher)
+                checkShot()
                 // A screenshot taken just before the keyboard opened
                 worker.execute {
                     val u = Shots.latest(this, Shots.CHIP_S) ?: return@execute

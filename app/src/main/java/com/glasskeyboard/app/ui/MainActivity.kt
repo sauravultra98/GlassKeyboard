@@ -586,6 +586,7 @@ private fun SpacePage(p: Prefs) {
         row { SwitchRow(null, "Other keys", "The space bar's background and corners on the letter and number keys", p.likeKeys, reset = p.resetFor("likeKeys")) { p.likeKeys = it } }
         row { SwitchRow(null, "Coloured keys", "The same on shift, delete, enter, ?123 and the others", p.likeColoured, reset = p.resetFor("likeColoured")) { p.likeColoured = it } }
         row { SwitchRow(null, "Top bar", "The same behind the suggestions and buttons", p.likeBar, reset = p.resetFor("likeBar")) { p.likeBar = it } }
+        row { SwitchRow(null, "Behind the keys", "The same as the keyboard's background", p.likeBack, reset = p.resetFor("likeBack")) { p.likeBack = it } }
         if (p.likeKeys || p.likeColoured || p.likeBar) row { SwitchRow(null, "Letters and icons as a logo", "In the logo's colour and size, on its badge", p.likeText, reset = p.resetFor("likeText")) { p.likeText = it } }
     }
 }
@@ -767,7 +768,7 @@ private fun ClipboardPage(p: Prefs, askShots: Boolean = false) {
         }
         if (p.clipboard && p.clipShots && !allowed) row { LinkRow(Icons.Rounded.Lock, "Allow access to screenshots", "Only read to show them in the keyboard") { ask.launch(Shots.permissions()) } }
         row { SwitchRow(Icons.Rounded.ContentPasteGo, "Copied text and codes in the bar", "What you just copy shows above the keys for a minute and a half. A code from a message (OTP) shows on its own.", p.clipChip, reset = p.resetFor("clipChip")) { p.clipChip = it } }
-        row { LinkRow(Icons.Rounded.DeleteSweep, "Clear now", "Pinned texts stay") { com.glasskeyboard.app.data.ClipStore.get(c).clear(); Toast.makeText(c, "Cleared", Toast.LENGTH_SHORT).show() } }
+        row { LinkRow(Icons.Rounded.DeleteSweep, "Clear now", "Pinned texts stay") { com.glasskeyboard.app.data.ClipStore.get(c).clear(); Shots.dismiss(c); Toast.makeText(c, "Cleared", Toast.LENGTH_SHORT).show() } }
     }
 }
 

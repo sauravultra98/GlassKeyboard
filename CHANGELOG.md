@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.24.0
+
+- **Keys match the space bar**: with Other keys on, each key shows a piece of the space bar's picture at the same size, not the whole picture made tiny
+- **Behind the keys**: the space bar's background on the whole keyboard too, in Space bar > Same look elsewhere
+- **Screenshot and copied text in the top bar**: a quiet grey pill, without the theme colour
+- **Deleting a screenshot from the clipboard**: it has its own cross, and the bin clears it too. It leaves the top bar and does not come back; the picture stays in your gallery
+
 ## v1.23.0
 
 - **Picture on the keys**: one picture across all keys, or the same on every key. Choose the part that shows, its zoom, opacity and blur, in Keys > Picture on the keys
