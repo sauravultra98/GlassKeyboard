@@ -517,13 +517,16 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
     val spacePicture: Bitmap? by lazy { if (p.spaceFill == 3) soft(decode(p.spaceFile, 900), p.spaceBlur) else null }
     val keysPicture: Bitmap? by lazy { if (p.keysPic != 0) soft(decode(p.keysFile, 900), p.keysBlur) else null }
     /** Letters over the keys' picture: dark on a light picture, white on a dark one. */
-    val keysInk: Int by lazy {
+    val keysInk: Int by lazy { inkOver(if (dark) .02 else .8) }
+    /** The same for the coloured keys, whose own colour shows through a faint picture. */
+    val keysInkColoured: Int by lazy { if (spec == 0) inkOver(ColorUtils.calculateLuminance(keyAccent or 0xFF000000.toInt())) else keysInk }
+    private fun inkOver(base: Double): Int {
         val b = keysPicture
-        if (b == null) text else {
+        return if (b == null) text else {
             var sum = 0.0
             for (i in 0 until 16) for (j in 0 until 16) sum += ColorUtils.calculateLuminance(b.getPixel(b.width * (2 * i + 1) / 32, b.height * (2 * j + 1) / 32) or 0xFF000000.toInt())
             val a = p.keysAlpha.coerceIn(0, 100) / 100.0
-            if (sum / 256 * a + (if (dark) 0.02 else .8) * (1 - a) > .36) 0xFF16181A.toInt() else Color.WHITE
+            if (sum / 256 * a + base * (1 - a) > .36) 0xFF16181A.toInt() else Color.WHITE
         }
     }
     private fun soft(b: Bitmap?, amount: Int): Bitmap? {

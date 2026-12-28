@@ -450,14 +450,13 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
         val overPhoto = like && look.spacePicture != null
         val color = when {
             ground != 0 || overPhoto -> onGround(ground)
-            pic != null -> if (k.accent && p.accentKeyText != 0) p.accentKeyText else if (p.textColor != 0) look.text else look.keysInk
+            pic != null -> if (k.accent && p.accentKeyText != 0) p.accentKeyText else if (p.textColor != 0) look.text else if (k.accent && !like) look.keysInkColoured else look.keysInk
             like -> look.text
             k.accent -> look.accentText()
             else -> look.text
         }
         val hintColor = if (overPhoto || ground != 0 || pic != null) ColorUtils.setAlphaComponent(color, 200) else look.text2
-        // A soft halo keeps the letters readable over any picture
-        if (overPhoto || pic != null) ink.setShadowLayer(2.5f * u, 0f, 0f, if (ColorUtils.calculateLuminance(color or 0xFF000000.toInt()) > .45) 0xB0000000.toInt() else 0xB0FFFFFF.toInt())
+        if (overPhoto || pic != null) halo(color)
         val fs = p.fontSize / 100f * u
         val up = shift > 0 && page == "abc"
         // A plate that fills the key keeps to the key's own shape
@@ -488,6 +487,9 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
         if (k.act == "shift" && shift == 1) { ink.color = color; c.drawCircle(r.centerX(), r.bottom - 7 * u, 2 * u, ink) }
     }
 
+    /** A soft halo keeps letters readable over any picture. */
+    private fun halo(color: Int) = ink.setShadowLayer(2.5f * u, 0f, 0f, if (ColorUtils.calculateLuminance(color or 0xFF000000.toInt()) > .45) 0xB0000000.toInt() else 0xB0FFFFFF.toInt())
+
     private fun drawHint(c: Canvas, hint: String, r: RectF, hs: Float, color: Int) {
         val side = 4 * u + hs * .35f; val top = 3 * u + hs * .6f
         val (hx, hy) = when (p.hintPlace) {
@@ -516,16 +518,22 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
         val hint = k.hint?.takeIf { p.hints && !(up && lang.shifted != null) }
         val hs = (if (lang.shifted != null) 11.5f else 10f) * u * p.hintSize.coerceIn(50, 200) / 100f
         val cx = r.centerX()
-        val cy = r.centerY() + when { hint == null -> 0f; p.hintPlace == 3 -> -2.5f * u; else -> 2.5f * u }
-        val rad = min(20 * u * size, min(r.width(), r.height()) / 2 - 2 * u)
+        // With a small symbol in the corner the badge is a little smaller and makes way for it
+        val rad = min(20 * u * size, min(r.width(), r.height()) / 2 - 2 * u) * (if (p.badge && hint != null) .92f else 1f)
+        val away = if (p.badge) min(5 * u, (r.height() / 2 - rad - 1.5f * u).coerceAtLeast(0f)) else 2.5f * u
+        val cy = r.centerY() + when { hint == null -> 0f; p.hintPlace == 3 -> -away; else -> away }
         val word = k.label ?: if (k.icon != null) null else if (up) k.upper else k.out
         val color = if (p.logoColor != 0) p.logoColor else if (p.badge && p.badgeStyle == 1) look.onAccent else if (ground != 0 || (photo && !p.badge)) quiet else look.accentOnGlass
         val tall = (if (k.label != null) 17 else 23) * fs * size
         if (p.badge) {
+            // The badge hides the picture: no halo on it
+            ink.clearShadowLayer()
             // A long label gets a wider plate with the same round ends
             var half = rad
             if (k.label != null) { ink.typeface = look.font; ink.isFakeBoldText = false; ink.textSize = min(tall, rad * 1.1f); half = (ink.measureText(k.label) / 2 + 7 * u).coerceIn(rad, maxOf(rad, r.width() / 2 - 3 * u)) }
             plate(c, RectF(cx - half, cy - rad, cx + half, cy + rad), if (ground != 0) 0x26FFFFFF else null, quiet)
+            // An outline lets the picture through
+            if (photo && p.badgeStyle == 2) halo(color)
             if (word == null) drawIcon(c, if (k.act == "shift" && shift == 2) "caps" else k.icon!!, cx, cy, rad * (if (k.act == "emoji") 1.2f * EMOJI else 1.2f), color)
             else {
                 val s = min(tall, rad * (if (k.label != null) 1.1f else 1.4f))
@@ -541,6 +549,7 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
             }
         } else if (word == null) drawIcon(c, if (k.act == "shift" && shift == 2) "caps" else k.icon!!, cx, cy, min(24 * u * p.iconSize / 100f * size, min(r.width(), r.height()) * .8f) * (if (k.act == "emoji") EMOJI else 1f), color)
         else drawText(c, word, cx, if (k.accent && k.label == null) cy + 5 * u else cy, min(tall, r.height() * .8f), color, r.width() * (if (k.label != null) .8f else .92f))
+        if (photo) halo(hintColor)
         if (hint != null) drawHint(c, hint, r, hs, hintColor)
     }
 
@@ -850,7 +859,7 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
                     if (words.size > 1 && it.word == 0) for (x in listOf(r.left, r.right)) { ink.color = line; c.drawRect(x - .5f * u, r.top + h * .27f, x + .5f * u, r.bottom - h * .27f, ink) }
                 }
                 it.act == "none" -> drawText(c, it.text!!.ifEmpty { "Search emoji" }, r.left + 6 * u, cy, 15 * u, if (it.text.isEmpty()) faint else main, r.width() - 10 * u, left = true)
-                it.icon != null -> drawIcon(c, it.icon, cx, cy, shown, if (onColour) look.onAccent else if (tinted) look.accent else main)
+                it.icon != null -> drawIcon(c, it.icon, cx, cy, shown, if (onColour) look.onAccent else if (tinted) look.accent else if (filled && style != 2 && style != 3) look.text else main)
             }
             if (dot && it.act == "gear") { ink.color = look.accent; c.drawCircle(cx + 10 * u, cy - 9 * u, 3.5f * u, ink) }
         }
