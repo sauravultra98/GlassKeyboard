@@ -460,6 +460,20 @@ class KeyboardTest {
         look("space_picture", false, space {})
         look("space_picture_part", false, space { spaceX = 0; spaceY = 1000; spaceZoom = 300 })
         look("space_picture_faint_blurred", false, space { spaceAlpha = 50; spaceBlur = 60 })
+        fun keysPic(f: Prefs.() -> Unit): Prefs.() -> Unit = {
+            val b = Bitmap.createBitmap(800, 600, Bitmap.Config.ARGB_8888)
+            for (x in 0 until 800) for (y in 0 until 600) b.setPixel(x, y, android.graphics.Color.rgb(x * 200 / 800, 60 + y * 120 / 600, if ((x / 100 + y / 100) % 2 == 0) 200 else 90))
+            keysFile.parentFile?.mkdirs(); keysFile.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+            keysPic = 1; f()
+        }
+        look("keys_picture_across", false, keysPic {})
+        look("keys_picture_each_letters", true, keysPic { keysPic = 2; keysPicOn = 1; keysZoom = 200; keysX = 0 })
+        look("keys_picture_faint_blurred", false, keysPic { keysAlpha = 45; keysBlur = 60 })
+        look("like_space_all", false) { likeKeys = true; likeColoured = true; likeBar = true }
+        look("like_space_all_dark_filled", true) { likeKeys = true; likeColoured = true; likeBar = true; badgeStyle = 1; spaceRound = 100 }
+        look("like_space_accent_no_badge", true) { likeColoured = true; likeBar = true; badge = false; spaceFill = 1 }
+        look("like_space_picture", false, space { likeKeys = true; likeColoured = true; likeBar = true })
+        look("like_space_no_logo", false, space { likeKeys = true; likeBar = true; likeText = false; spaceBlur = 50 })
         look("plates_square", false) { plates = "label,shift,delete,enter"; plateShape = 1 }
         look("key_width_130_height_80", false) { keyWidth = 130; keyHeight = 80 }
         look("translucent_glass_off_dark", true) { glassOn = false; keyClear = 100; preset = "crimson" }

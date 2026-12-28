@@ -44,5 +44,14 @@ class SettingsLookTest {
         p.spaceFill = 3; p.spaceX = 200; p.spaceY = 800; p.spaceZoom = 150; p.spaceLogo = false
         shot("space", "space_picture")
     }
+    @Config(qualifiers = "w412dp-h2600dp-night-420dpi")
+    @Test fun keysPicture() {
+        val p = Prefs.get(org.robolectric.RuntimeEnvironment.getApplication())
+        val b = Bitmap.createBitmap(800, 600, Bitmap.Config.ARGB_8888)
+        for (x in 0 until 800) for (y in 0 until 600) b.setPixel(x, y, android.graphics.Color.rgb(x * 200 / 800, y * 200 / 600, if ((x / 100 + y / 100) % 2 == 0) 200 else 60))
+        p.keysFile.parentFile?.mkdirs(); p.keysFile.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+        p.keysPic = 1; p.keysZoom = 150
+        shot("keys", "keys_picture")
+    }
     @Test fun typing() = shot("typing", "typing")
 }

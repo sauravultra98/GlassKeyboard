@@ -462,6 +462,8 @@ private fun ThemePage(p: Prefs) {
 
 @Composable
 private fun KeysPage(p: Prefs) {
+    var wanted by remember { mutableIntStateOf(1) }
+    val picture = picturePicker(1600, false, { p.keysFile }) { p.keysX = 500; p.keysY = 500; p.keysZoom = 100; if (p.keysPic == 0) p.keysPic = wanted; p.touch() }
     Group("Shape") {
         row { ChoiceRow(null, SHAPES, p.shape, reset = p.resetFor("shape")) { p.shape = it } }
         if (p.shape in listOf("rounded", "squircle", "leaf", "cut")) row { SliderRow("Roundness", p.roundness, reset = p.resetFor("roundness")) { p.roundness = it } }
@@ -487,6 +489,18 @@ private fun KeysPage(p: Prefs) {
         row { SliderRow("Depth", p.depth, hint = "How thick and raised the glass looks", reset = p.resetFor("depth")) { p.depth = it } }
         if (p.depth > 0) row { ChoiceRow("3D in", WHEN, p.depthWhen, reset = p.resetFor("depthWhen")) { p.depthWhen = it } }
         row { SliderRow("Shadow", p.shadow, reset = p.resetFor("shadow")) { p.shadow = it } }
+    }
+    Group("Picture on the keys") {
+        row { ChoiceRow(null, listOf(0 to "None", 1 to "One picture across the keys", 2 to "The same on every key"), p.keysPic, reset = p.resetFor("keysPic")) { if (it != 0 && !p.keysFile.exists()) { wanted = it; picture() } else p.keysPic = it } }
+        if (p.keysPic != 0) {
+            row { LinkRow(Icons.Rounded.Image, "Choose another picture") { picture() } }
+            row { ChoiceRow("Picture on", listOf(0 to "Every key", 1 to "Letter keys", 2 to "Coloured keys"), p.keysPicOn, "The space bar joins in while its own background is Like the keys", reset = p.resetFor("keysPicOn")) { p.keysPicOn = it } }
+            row { KeysPart(p) }
+            row { SliderRow("Picture zoom", p.keysZoom, 100..400, "Bigger shows a smaller part of the picture", reset = p.resetFor("keysZoom")) { p.keysZoom = it } }
+            row { SliderRow("Picture opacity", p.keysAlpha, 0..100, "Lower lets the keys' glass show through", reset = p.resetFor("keysAlpha")) { p.keysAlpha = it } }
+            row { SliderRow("Picture blur", p.keysBlur, 0..100, "Softens the picture on the keys", reset = p.resetFor("keysBlur")) { p.keysBlur = it } }
+        }
+        if (p.keysFile.exists()) row { LinkRow(Icons.Rounded.Delete, "Remove the picture", "Deletes it; the keys look as before") { p.keysFile.delete(); p.keysPic = 0; p.touch() } }
     }
     Group("Border") {
         row {
@@ -567,6 +581,12 @@ private fun SpacePage(p: Prefs) {
             row { SwitchRow(null, "Logo on top of the picture", "The logo you chose above, over the picture", p.spaceLogo, reset = p.resetFor("spaceLogo")) { p.spaceLogo = it } }
         }
         if (p.spaceFile.exists()) row { LinkRow(Icons.Rounded.Delete, "Remove the picture", "Deletes it; the space bar looks like the keys again") { p.spaceFile.delete(); if (p.spaceFill == 3) p.spaceFill = 0; p.touch() } }
+    }
+    Group("Same look elsewhere") {
+        row { SwitchRow(null, "Other keys", "The space bar's background and corners on the letter and number keys", p.likeKeys, reset = p.resetFor("likeKeys")) { p.likeKeys = it } }
+        row { SwitchRow(null, "Coloured keys", "The same on shift, delete, enter, ?123 and the others", p.likeColoured, reset = p.resetFor("likeColoured")) { p.likeColoured = it } }
+        row { SwitchRow(null, "Top bar", "The same behind the suggestions and buttons", p.likeBar, reset = p.resetFor("likeBar")) { p.likeBar = it } }
+        if (p.likeKeys || p.likeColoured || p.likeBar) row { SwitchRow(null, "Letters and icons as a logo", "In the logo's colour and size, on its badge", p.likeText, reset = p.resetFor("likeText")) { p.likeText = it } }
     }
 }
 

@@ -202,7 +202,8 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
                 // Wider than 100: the keys grow into the gaps, up to touching
                 else if (p.keyWidth > 100) k.r.inset(-gx / 2 * (p.keyWidth.coerceAtMost(130) - 100) / 30f, 0f)
                 if (p.keyHeight < 100) k.r.inset(0f, k.r.height() * (100 - p.keyHeight.coerceIn(50, 100)) / 200f)
-                k.path = if (p.roundAccent && k.accent) look.pill(k.r)
+                k.path = if (like(k) && p.spaceRound >= 0) look.pill(k.r, minOf(k.r.width(), k.r.height()) / 2 * p.spaceRound / 100f)
+                    else if (p.roundAccent && k.accent) look.pill(k.r)
                     else if (k.act == "space" && p.spaceRound >= 0) look.pill(k.r, k.r.height() / 2 * p.spaceRound / 100f)
                     else look.shape(k.r, k.act in ROUND, k.act == null && w <= 1.01f)
                 x += unit * w
@@ -439,13 +440,29 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
             drawText(c, k.out, r.centerX(), r.centerY(), minOf(r.height() * .58f, 24 * u), look.text, r.width() * .9f)
             return
         }
-        look.glass(c, k.path, r, if (k.accent) look.accentFill() else null, pressed, edge = look.edgeFor(k.accent))
-        val color = if (k.accent) look.accentText() else look.text
+        val like = like(k)
+        // The keys' own picture: also under the space bar's look, unless that brings a colour or picture itself
+        val pic = if (!like || p.spaceFill == 0) keysPicture(k) else null
+        val ground = if (like) spaceGround(c, k.path, r, pressed, look.edgeFor(k.accent)) else {
+            look.glass(c, k.path, r, if (k.accent) look.accentFill() else null, pressed, edge = look.edgeFor(k.accent)); 0
+        }
+        if (pic != null) drawKeysPicture(c, k, pic, pressed)
+        val overPhoto = like && look.spacePicture != null
+        val color = when {
+            ground != 0 || overPhoto -> onGround(ground)
+            pic != null -> if (k.accent && p.accentKeyText != 0) p.accentKeyText else if (p.textColor != 0) look.text else if (k.accent && !like) look.keysInkColoured else look.keysInk
+            like -> look.text
+            k.accent -> look.accentText()
+            else -> look.text
+        }
+        val hintColor = if (overPhoto || ground != 0 || pic != null) ColorUtils.setAlphaComponent(color, 200) else look.text2
+        if (overPhoto || pic != null) halo(color)
         val fs = p.fontSize / 100f * u
         val up = shift > 0 && page == "abc"
         // A plate that fills the key keeps to the key's own shape
         c.save(); if (p.platePad > 30 && plateFor(k)) c.clipPath(k.path)
         when {
+            like && p.likeText -> keyLogo(c, k, ground, overPhoto || pic != null, color, hintColor)
             k.icon != null && plateFor(k) -> { val full = 24 * u * (.5f + p.fontSize / 200f) * p.iconSize / 100f; plate(c, r, full, full, color, true)
                 // The emoji face is a smaller icon, on a plate as big as the others
                 val s = if (k.act == "emoji") full * EMOJI else full
@@ -462,50 +479,137 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
                 val away = when { hint == null -> 0f; p.hintPlace == 3 -> -2.5f * u; p.hintPlace == 2 -> 2.5f * u + hs * .25f; else -> 2.5f * u }
                 val y = r.centerY() + if (k.accent) 5 * u else away
                 drawText(c, if (up) k.upper else k.out, r.centerX(), y, 23 * fs, color, r.width() * .92f)
-                if (hint != null) {
-                    val side = 4 * u + hs * .35f; val top = 3 * u + hs * .6f
-                    val (hx, hy) = when (p.hintPlace) {
-                        1 -> r.left + side to r.top + top
-                        2 -> r.centerX() to r.top + top
-                        3 -> r.right - side to r.bottom - top
-                        else -> r.right - side to r.top + top
-                    }
-                    drawText(c, hint, hx, hy, hs, look.text2, hs * 1.3f)
-                }
+                if (hint != null) drawHint(c, hint, r, hs, hintColor)
             }
         }
         c.restore()
+        ink.clearShadowLayer()
         if (k.act == "shift" && shift == 1) { ink.color = color; c.drawCircle(r.centerX(), r.bottom - 7 * u, 2 * u, ink) }
+    }
+
+    /** A soft halo keeps letters readable over any picture. */
+    private fun halo(color: Int) = ink.setShadowLayer(2.5f * u, 0f, 0f, if (ColorUtils.calculateLuminance(color or 0xFF000000.toInt()) > .45) 0xB0000000.toInt() else 0xB0FFFFFF.toInt())
+
+    private fun drawHint(c: Canvas, hint: String, r: RectF, hs: Float, color: Int) {
+        val side = 4 * u + hs * .35f; val top = 3 * u + hs * .6f
+        val (hx, hy) = when (p.hintPlace) {
+            1 -> r.left + side to r.top + top
+            2 -> r.centerX() to r.top + top
+            3 -> r.right - side to r.bottom - top
+            else -> r.right - side to r.top + top
+        }
+        drawText(c, hint, hx, hy, hs, color, hs * 1.3f)
+    }
+
+    // ---- The space bar's look on other keys, and a picture on the keys ----------------------------------------
+
+    /** Whether this key is dressed like the space bar. */
+    private fun like(k: Key) = k.act != "space" && k.act?.startsWith("emo:") != true && if (k.accent) p.likeColoured else p.likeKeys
+
+    /** Can be read on [ground], or on a picture when that is 0. */
+    private fun onGround(ground: Int) = if (ground != 0 && ColorUtils.calculateLuminance(ground or 0xFF000000.toInt()) > .45) 0xFF16181A.toInt() else Color.WHITE
+
+    /** A key's letter or icon the way the space bar's logo is drawn: its colour and size, on its plate. */
+    private fun keyLogo(c: Canvas, k: Key, ground: Int, photo: Boolean, quiet: Int, hintColor: Int) {
+        val r = k.r
+        val fs = p.fontSize / 100f * u
+        val size = p.logoSize.coerceIn(50, 250) / 100f
+        val up = shift > 0 && page == "abc"
+        val hint = k.hint?.takeIf { p.hints && !(up && lang.shifted != null) }
+        val hs = (if (lang.shifted != null) 11.5f else 10f) * u * p.hintSize.coerceIn(50, 200) / 100f
+        val cx = r.centerX()
+        // With a small symbol in the corner the badge is a little smaller and makes way for it
+        val rad = min(20 * u * size, min(r.width(), r.height()) / 2 - 2 * u) * (if (p.badge && hint != null) .92f else 1f)
+        val away = if (p.badge) min(5 * u, (r.height() / 2 - rad - 1.5f * u).coerceAtLeast(0f)) else 2.5f * u
+        val cy = r.centerY() + when { hint == null -> 0f; p.hintPlace == 3 -> -away; else -> away }
+        val word = k.label ?: if (k.icon != null) null else if (up) k.upper else k.out
+        val color = if (p.logoColor != 0) p.logoColor else if (p.badge && p.badgeStyle == 1) look.onAccent else if (ground != 0 || (photo && !p.badge)) quiet else look.accentOnGlass
+        val tall = (if (k.label != null) 17 else 23) * fs * size
+        if (p.badge) {
+            // The badge hides the picture: no halo on it
+            ink.clearShadowLayer()
+            // A long label gets a wider plate with the same round ends
+            var half = rad
+            if (k.label != null) { ink.typeface = look.font; ink.isFakeBoldText = false; ink.textSize = min(tall, rad * 1.1f); half = (ink.measureText(k.label) / 2 + 7 * u).coerceIn(rad, maxOf(rad, r.width() / 2 - 3 * u)) }
+            plate(c, RectF(cx - half, cy - rad, cx + half, cy + rad), if (ground != 0) 0x26FFFFFF else null, quiet)
+            // An outline lets the picture through
+            if (photo && p.badgeStyle == 2) halo(color)
+            if (word == null) drawIcon(c, if (k.act == "shift" && shift == 2) "caps" else k.icon!!, cx, cy, rad * (if (k.act == "emoji") 1.2f * EMOJI else 1.2f), color)
+            else {
+                val s = min(tall, rad * (if (k.label != null) 1.1f else 1.4f))
+                // A comma or full stop sits low in its line: here its own middle goes in the middle of the plate
+                var y = cy
+                if (k.accent && k.label == null) {
+                    ink.typeface = look.font; ink.isFakeBoldText = false; ink.textSize = s
+                    val b = Rect(); ink.getTextBounds(word, 0, word.length, b)
+                    val f = ink.fontMetrics
+                    y = cy + (f.ascent + f.descent) / 2 - (b.top + b.bottom) / 2f
+                }
+                drawText(c, word, cx, y, s, color, half * 2 - (if (k.label != null) 8 else 4) * u)
+            }
+        } else if (word == null) drawIcon(c, if (k.act == "shift" && shift == 2) "caps" else k.icon!!, cx, cy, min(24 * u * p.iconSize / 100f * size, min(r.width(), r.height()) * .8f) * (if (k.act == "emoji") EMOJI else 1f), color)
+        else drawText(c, word, cx, if (k.accent && k.label == null) cy + 5 * u else cy, min(tall, r.height() * .8f), color, r.width() * (if (k.label != null) .8f else .92f))
+        if (photo) halo(hintColor)
+        if (hint != null) drawHint(c, hint, r, hs, hintColor)
+    }
+
+    /** The picture for this key, when it has one. The space bar takes part while it looks like the keys. */
+    private fun keysPicture(k: Key): Bitmap? {
+        if (p.keysPic == 0 || k.act == "space" && p.spaceFill != 0) return null
+        return if (when (p.keysPicOn) { 1 -> !k.accent; 2 -> k.accent; else -> true }) look.keysPicture else null
+    }
+
+    private fun drawKeysPicture(c: Canvas, k: Key, b: Bitmap, pressed: Boolean) {
+        val r = k.r
+        if (k.letter && r.height() > 0) keyRatio = r.width() / r.height()
+        // Across them all: every key is a window on the same big picture
+        val area = if (p.keysPic == 1) RectF().apply { for (o in keys) if (o.act?.startsWith("emo:") != true) union(o.r) } else r
+        if (p.keysPic == 1 && area.height() > 0) keysRatio = area.width() / area.height()
+        val pen = Paint(Paint.FILTER_BITMAP_FLAG).apply { alpha = 255 * p.keysAlpha.coerceIn(0, 100) / 100 }
+        c.save(); c.clipPath(k.path)
+        Look.cover(c, b, area, pen, p.keysX.coerceIn(0, 1000) / 1000f, p.keysY.coerceIn(0, 1000) / 1000f, p.keysZoom.coerceIn(100, 400) / 100f)
+        c.restore()
+        if (pressed) pressOver(c, k.path)
+    }
+
+    /** A picture covers the glass's own pressed look: the press shows on top of it. */
+    private fun pressOver(c: Canvas, path: Path) { ink.style = Paint.Style.FILL; ink.color = if (look.dark) 0x33FFFFFF else 0x22000000; c.drawPath(path, ink) }
+
+    /** The space bar's background, on itself or on another key or the top bar; returns its colour, 0 for glass or a picture. */
+    private fun spaceGround(c: Canvas, path: Path, r: RectF, pressed: Boolean, edge: Boolean): Int {
+        val ground = when (p.spaceFill) { 1 -> look.accent; 2 -> p.spaceColor; else -> 0 }
+        look.glass(c, path, r, if (ground != 0) ground else if (p.spaceGlass == 1) look.solidKey else null, pressed, edge = edge)
+        val photo = look.spacePicture
+        if (photo != null) {
+            val pen = Paint(Paint.FILTER_BITMAP_FLAG).apply { alpha = 255 * p.spaceAlpha.coerceIn(0, 100) / 100 }
+            c.save(); c.clipPath(path); if (p.spaceFit == 1) Look.contain(c, photo, r, pen) else Look.cover(c, photo, r, pen, p.spaceX.coerceIn(0, 1000) / 1000f, p.spaceY.coerceIn(0, 1000) / 1000f, p.spaceZoom.coerceIn(100, 400) / 100f); c.restore()
+            if (pressed) pressOver(c, path)
+        }
+        return ground
     }
 
     private fun drawSpace(c: Canvas, k: Key, pressed: Boolean) {
         val r = k.r
-        val ground = when (p.spaceFill) { 1 -> look.accent; 2 -> p.spaceColor; else -> 0 }
-        look.glass(c, k.path, r, if (ground != 0) ground else if (p.spaceGlass == 1) look.solidKey else null, pressed, edge = look.edgeFor(false))
-        val photo = look.spacePicture
         if (r.height() > 0) spaceRatio = r.width() / r.height()
-        if (photo != null) {
-            val pen = Paint(Paint.FILTER_BITMAP_FLAG).apply { alpha = 255 * p.spaceAlpha.coerceIn(0, 100) / 100 }
-            c.save(); c.clipPath(k.path); if (p.spaceFit == 1) Look.contain(c, photo, r, pen) else Look.cover(c, photo, r, pen, p.spaceX.coerceIn(0, 1000) / 1000f, p.spaceY.coerceIn(0, 1000) / 1000f, p.spaceZoom.coerceIn(100, 400) / 100f); c.restore()
-            // The picture covers the glass's own pressed look: show the press on top of it
-            if (pressed) { ink.style = Paint.Style.FILL; ink.color = if (look.dark) 0x33FFFFFF else 0x22000000; c.drawPath(k.path, ink) }
-        }
+        val ground = spaceGround(c, k.path, r, pressed, look.edgeFor(false))
+        val pic = keysPicture(k)
+        if (pic != null) drawKeysPicture(c, k, pic, pressed)
         // A plate that fills the key keeps to the key's own shape
         c.save(); if (p.platePad > 30) c.clipPath(k.path)
-        spaceFace(c, r, ground, photo != null)
+        spaceFace(c, r, ground, look.spacePicture != null || pic != null)
         c.restore()
     }
 
     /** What stands on the space bar: its logo or words. [bubble]: the same in the bubble above it, without plates. */
     private fun spaceFace(c: Canvas, r: RectF, ground: Int, photo: Boolean, bubble: Boolean = false) {
-        val onGround = if (ground != 0 && ColorUtils.calculateLuminance(ground) > .45) 0xFF16181A.toInt() else Color.WHITE
+        val onGround = if (photo && look.spacePicture == null) look.keysInk else onGround(ground)
         val quiet = if (ground != 0 || photo) onGround else if (bubble) look.text else look.text2
         val plated = !bubble && "space" in p.plateKeys
         val badge = p.badge && !bubble && !plated
         val cx = r.centerX(); val cy = r.centerY()
         val word = when (p.logo) { "language" -> lang.name; "text" -> p.logoText; "none" -> if (bubble) lang.name else null; else -> null }
         val badgeFill = if (ground != 0) 0x26FFFFFF else null
-        val logoShown = !photo || p.spaceLogo
+        val logoShown = look.spacePicture == null || p.spaceLogo
         if (word != null && word.isNotBlank() && logoShown) {
             if (plated) {
                 ink.typeface = look.font; ink.isFakeBoldText = false; ink.textSize = 14.5f * u
@@ -589,7 +693,9 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
         val c = Canvas(b)
         look.drawBackground(c, width, height)
         // Flat like Gboard: the buttons sit on the background; or a glass bar behind them
-        when (p.barStyle) {
+        // Or the same as the space bar
+        if (p.likeBar) spaceGround(c, look.pill(barRect, barRect.height() / 2 * (if (p.spaceRound >= 0) p.spaceRound else 100) / 100f), barRect, false, look.edgeFor(false))
+        else when (p.barStyle) {
             1 -> look.glass(c, look.pill(barRect), barRect)
             // A solid bar, one tinted with the theme colour, an outline, or the theme colour fading out
             2 -> look.glass(c, look.pill(barRect), barRect, look.solidKey, flat = true)
@@ -680,15 +786,35 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
         for (i in 0 until fingers.size()) drawBubble(c, fingers.valueAt(i))
     }
 
+    /** What stands on the top bar: readable on the space bar's background when the bar has that. */
+    private fun barInk(): Int {
+        if (!p.likeBar) return look.text
+        val ground = when (p.spaceFill) { 1 -> look.accent; 2 -> p.spaceColor; else -> 0 }
+        return if (ground != 0 || look.spacePicture != null) onGround(ground) else look.text
+    }
+
     private fun drawBar(c: Canvas) {
+        val main = barInk()
+        val faint = if (main == look.text) look.text2 else ColorUtils.setAlphaComponent(main, 190)
+        val ground = if (!p.likeBar) 0 else when (p.spaceFill) { 1 -> look.accent; 2 -> p.spaceColor; else -> 0 }
         ink.style = Paint.Style.FILL
         val h = barRect.height()
-        val line = ColorUtils.setAlphaComponent(look.text, 50)
+        val line = ColorUtils.setAlphaComponent(main, 50)
         for (it in bar) {
             val r = it.r
             val cx = r.centerX(); val cy = r.centerY()
             if (it.act == "chip") { drawChip(c, it); continue }
-            if (it.act == "chip_close") { if (it.icon != null) drawIcon(c, it.icon, r.left + 14 * u, cy, 12 * u, if (it === pressedItem) look.text else look.text2); continue }
+            if (it.act == "chip_close") { if (it.icon != null) drawIcon(c, it.icon, r.left + 14 * u, cy, 12 * u, if (it === pressedItem) main else faint); continue }
+            if (p.likeBar && p.likeText && it.word < 0 && it.icon != null) {
+                // Its buttons the way the space bar's logo is drawn
+                val rad = min(20 * u * p.logoSize.coerceIn(50, 250) / 100f, min(r.width(), r.height()) / 2 - 2 * u)
+                if (p.badge) plate(c, RectF(cx - rad, cy - rad, cx + rad, cy + rad), if (ground != 0) 0x26FFFFFF else null, main)
+                if (it === pressedItem) { ink.color = if (look.dark) 0x26FFFFFF else 0x16000000; c.drawCircle(cx, cy, rad, ink) }
+                val col = if (p.logoColor != 0) p.logoColor else if (p.badge && p.badgeStyle == 1) look.onAccent else if (main != look.text && (ground != 0 || !p.badge)) main else look.accentOnGlass
+                drawIcon(c, it.icon, cx, cy, rad * 1.2f, col)
+                if (dot && it.act == "gear") { ink.color = look.accent; c.drawCircle(cx + 10 * u, cy - 9 * u, 3.5f * u, ink) }
+                continue
+            }
             // The ends sit in round buttons; the back arrow before the words is filled with the theme colour, like Gboard
             val back = it.act == "tools" && p.barStyle == 0
             val end = it.act in ENDS
@@ -727,13 +853,13 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
             }
             if (it === pressedItem) { ink.color = if (look.dark) 0x26FFFFFF else 0x16000000; c.drawRoundRect(r.left, r.top + 2 * u, r.right, r.bottom - 2 * u, h / 2, h / 2, ink) }
             when {
-                it.word >= 0 && search != null -> drawText(c, it.text!!, cx, cy, 22 * u, look.text, r.width())
+                it.word >= 0 && search != null -> drawText(c, it.text!!, cx, cy, 22 * u, main, r.width())
                 it.word >= 0 -> {
-                    drawText(c, it.text!!, cx, cy, 16 * u, look.text, r.width() - 14 * u, bold = it.word == 0 && autoWord)
+                    drawText(c, it.text!!, cx, cy, 16 * u, main, r.width() - 14 * u, bold = it.word == 0 && autoWord)
                     if (words.size > 1 && it.word == 0) for (x in listOf(r.left, r.right)) { ink.color = line; c.drawRect(x - .5f * u, r.top + h * .27f, x + .5f * u, r.bottom - h * .27f, ink) }
                 }
-                it.act == "none" -> drawText(c, it.text!!.ifEmpty { "Search emoji" }, r.left + 6 * u, cy, 15 * u, if (it.text.isEmpty()) look.text2 else look.text, r.width() - 10 * u, left = true)
-                it.icon != null -> drawIcon(c, it.icon, cx, cy, shown, if (onColour) look.onAccent else if (tinted) look.accent else look.text)
+                it.act == "none" -> drawText(c, it.text!!.ifEmpty { "Search emoji" }, r.left + 6 * u, cy, 15 * u, if (it.text.isEmpty()) faint else main, r.width() - 10 * u, left = true)
+                it.icon != null -> drawIcon(c, it.icon, cx, cy, shown, if (onColour) look.onAccent else if (tinted) look.accent else if (filled && style != 2 && style != 3) look.text else main)
             }
             if (dot && it.act == "gear") { ink.color = look.accent; c.drawCircle(cx + 10 * u, cy - 9 * u, 3.5f * u, ink) }
         }
@@ -749,8 +875,8 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
         ink.color = ColorUtils.setAlphaComponent(look.accent, if (look.dark) 64 else 44)
         c.drawRoundRect(q, q.height() / 2, q.height() / 2, ink)
         if (it === pressedItem) { ink.color = if (look.dark) 0x26FFFFFF else 0x16000000; c.drawRoundRect(q, q.height() / 2, q.height() / 2, ink) }
-        drawIcon(c, chipIcon, q.left + 19 * u, q.centerY(), 16 * u, look.text)
-        drawText(c, text, q.left + 34 * u, q.centerY(), 15 * u, look.text, r.width() - 38 * u, left = true)
+        drawIcon(c, chipIcon, q.left + 19 * u, q.centerY(), 16 * u, barInk())
+        drawText(c, text, q.left + 34 * u, q.centerY(), 15 * u, barInk(), r.width() - 38 * u, left = true)
     }
 
     private fun drawBubble(c: Canvas, f: Finger) {
@@ -1125,6 +1251,11 @@ class KeyboardView(context: Context, var actions: Actions) : View(context) {
     companion object {
         /** The shape of the space bar as last drawn, for choosing the part of a picture in the settings. */
         @Volatile var spaceRatio = 4.4f
+            private set
+        /** The same for all the keys together, and for one letter key. */
+        @Volatile var keysRatio = 1.4f
+            private set
+        @Volatile var keyRatio = .74f
             private set
         val EMOJI_ROW = listOf("😂", "❤️", "👍", "😊", "🙏", "😭", "🔥", "😍", "🥰", "😅")
         private const val EMOJI = .8f

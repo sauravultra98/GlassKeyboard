@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.23.0
+
+- **Picture on the keys**: one picture across all keys, or the same on every key. Choose the part that shows, its zoom, opacity and blur, in Keys > Picture on the keys
+- **The space bar's look elsewhere**: put its background and corners on the other keys, the coloured keys and the top bar, and draw their letters and icons like its logo, in Space bar > Same look elsewhere
+
 ## v1.22.3
 
 - **Long texts in the clipboard**: logs and other long texts are now kept and pasted whole, up to a million letters
