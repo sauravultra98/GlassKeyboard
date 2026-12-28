@@ -514,13 +514,24 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
     }
 
     val logoPicture: Bitmap? by lazy { if (p.logo == "picture") decode(p.logoFile, 256) else null }
-    val spacePicture: Bitmap? by lazy {
-        val b = if (p.spaceFill == 3) decode(p.spaceFile, 900) else null
-        if (b == null || p.spaceBlur <= 0) b else {
+    val spacePicture: Bitmap? by lazy { if (p.spaceFill == 3) soft(decode(p.spaceFile, 900), p.spaceBlur) else null }
+    val keysPicture: Bitmap? by lazy { if (p.keysPic != 0) soft(decode(p.keysFile, 900), p.keysBlur) else null }
+    /** Letters over the keys' picture: dark on a light picture, white on a dark one. */
+    val keysInk: Int by lazy {
+        val b = keysPicture
+        if (b == null) text else {
+            var sum = 0.0
+            for (i in 0 until 16) for (j in 0 until 16) sum += ColorUtils.calculateLuminance(b.getPixel(b.width * (2 * i + 1) / 32, b.height * (2 * j + 1) / 32) or 0xFF000000.toInt())
+            val a = p.keysAlpha.coerceIn(0, 100) / 100.0
+            if (sum / 256 * a + (if (dark) 0.02 else .8) * (1 - a) > .36) 0xFF16181A.toInt() else Color.WHITE
+        }
+    }
+    private fun soft(b: Bitmap?, amount: Int): Bitmap? {
+        return if (b == null || amount <= 0) b else {
             // Blurred small: quicker, and nothing sharp is lost
             val s = minOf(1f, 360f / maxOf(b.width, b.height))
             Bitmap.createScaledBitmap(b, (b.width * s).toInt().coerceAtLeast(1), (b.height * s).toInt().coerceAtLeast(1), true)
-                .copy(Bitmap.Config.ARGB_8888, true).also { blur(it, (maxOf(it.width, it.height) * .05f * p.spaceBlur.coerceIn(0, 100) / 100f).toInt().coerceAtLeast(1)) }
+                .copy(Bitmap.Config.ARGB_8888, true).also { blur(it, (maxOf(it.width, it.height) * .05f * amount.coerceIn(0, 100) / 100f).toInt().coerceAtLeast(1)) }
         }
     }
 

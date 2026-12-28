@@ -107,6 +107,17 @@ class Prefs private constructor(context: Context, private val base: Prefs? = nul
     var spaceZoom by int("space_zoom", 100)        // 100 = as much of the picture as fits
     var spaceAlpha by int("space_alpha", 100)      // how strong the space bar picture is, in %; below 100 the key shows through
     var spaceBlur by int("space_blur", 0)          // how blurred it is, in %
+    var likeKeys by bool("like_keys", false)       // the space bar's look on the letter and number keys
+    var likeColoured by bool("like_coloured", false) // ... on shift, enter and the other coloured keys
+    var likeBar by bool("like_bar", false)         // ... on the top bar
+    var likeText by bool("like_text", true)        // ... and their letters and icons drawn the way its logo is
+    var keysPic by int("keys_pic", 0)              // a picture on the keys: 0 none, 1 one across them all, 2 the same on each
+    var keysPicOn by int("keys_pic_on", 0)         // 0 every key, 1 letter keys, 2 coloured keys
+    var keysX by int("keys_x", 500)                // the part of it that shows, like spaceX, spaceY and spaceZoom
+    var keysY by int("keys_y", 500)
+    var keysZoom by int("keys_zoom", 100)
+    var keysAlpha by int("keys_alpha", 100)
+    var keysBlur by int("keys_blur", 0)
     var logoWhole by bool("logo_whole", false)     // the logo picture is an icon: shown whole, not cut round
     var spaceLogo by bool("space_logo", true)      // the logo stays on top of the space bar picture
     var logoSize by int("logo_size", 100)
@@ -196,8 +207,9 @@ class Prefs private constructor(context: Context, private val base: Prefs? = nul
     val photoFile get() = File(dir, "background$tag.jpg")
     val logoFile get() = File(dir, "logo$tag.png")
     val spaceFile get() = File(dir, "space$tag.jpg")
+    val keysFile get() = File(dir, "keys$tag.jpg")
     val fontFile get() = File(dir, "font$tag.ttf")
-    private val files get() = listOf(photoFile, logoFile, spaceFile, fontFile)
+    private val files get() = listOf(photoFile, logoFile, spaceFile, keysFile, fontFile)
 
     /** For changes that are not a value here, like a new picture in the same file. */
     fun touch() { _version.value++; changes.intValue++ }
@@ -298,7 +310,7 @@ class Prefs private constructor(context: Context, private val base: Prefs? = nul
         val LOOK = listOf("preset", "color_source", "accent", "accent_sat", "bar_buttons", "bar_fill", "bar_fill_centre", "tint", "accent_only", "monet_style", "monet_tint", "monet_level", "monet_accent", "pitch_black", "glow", "photo", "photo_dim", "photo_blur", "plain", "plain_light", "plain_dark", "key_dark", "key_black", "space_round", "key_light", "round_accent", "badge_style", "icon_size", "shape", "roundness", "glass_on", "glass_when", "depth_when", "black_keys", "glass", "frost",
                 "shine", "border", "border_color", "border_alpha", "border_style", "border_on", "shadow", "depth", "gap", "height", "key_color", "text_color", "special", "font", "font_size", "font_bold", "bottom_space",
                 "logo", "logo_text", "logo_color", "badge", "space_fill", "space_color", "icons", "bar_style", "glow_size", "accent_glow", "space_fit", "space_logo", "logo_size", "liquid", "liquid_bg", "key_clear", "accent_key_color", "accent_key_text", "key_width", "border_exact", "space_glass", "bar_icon_size", "bar_side_size", "key_height", "plates", "plate_shape", "plate_border", "plate_alpha",
-                "space_alpha", "space_blur", "space_x", "space_y", "space_zoom", "logo_whole", "plate_pad", "plate_shift", "plate_liquid", "bar_ring", "bar_ring_line", "bar_pad", "icon_body", "icon_body_color", "hint_size", "hint_place", "top_pad")
+                "space_alpha", "space_blur", "space_x", "space_y", "space_zoom", "like_keys", "like_coloured", "like_bar", "like_text", "keys_pic", "keys_pic_on", "keys_x", "keys_y", "keys_zoom", "keys_alpha", "keys_blur", "logo_whole", "plate_pad", "plate_shift", "plate_liquid", "bar_ring", "bar_ring_line", "bar_pad", "icon_body", "icon_body_color", "hint_size", "hint_place", "top_pad")
         private val LOOK_SET = LOOK.toHashSet()
 
         @Volatile private var it: Prefs? = null
