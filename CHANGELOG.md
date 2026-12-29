@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.25.0
+
+- **Liquid glass theme**: clear lens keys with a faint rainbow edge, tinted glass for shift and enter, a glass top bar and flowing colours behind, in light and dark. In Theme > Theme packs
+- **Liquid background**: its colours on their own, for any look
+- **Rainbow edge**: how much liquid glass splits the light, in Keys > Glass
+
 ## v1.24.0
 
 - **Keys match the space bar**: with Other keys on, each key shows a piece of the space bar's picture at the same size, not the whole picture made tiny

@@ -46,7 +46,23 @@ object Packs {
     }
 
     /** Packs that come with the app. */
-    fun builtIn(): List<Pair<String, JSONObject>> = listOf("Crimson glass" to crimson())
+    fun builtIn(): List<Pair<String, JSONObject>> = listOf("Crimson glass" to crimson(), "Liquid glass" to liquid())
+
+    /** Liquid glass all over: clear lenses for keys, tinted glass for the coloured ones, a glass bar, and one sheet of glass behind them. */
+    private fun liquid(): JSONObject {
+        val common = listOf(
+            "preset" to "sliquid", "color_source" to "i0", "icons" to "sglass", "logo" to "sstar", "badge" to "btrue", "badge_style" to "i0",
+            "bar_style" to "i1", "bar_buttons" to "i0", "shape" to "ssquircle", "roundness" to "i78", "space_round" to "i100", "gap" to "i56",
+            "glass_on" to "btrue", "liquid" to "i100", "liquid_bg" to "i85", "prism" to "i55", "special" to "i1", "space_fill" to "i0",
+            "border_style" to "i0", "glow" to "i100", "glow_size" to "i110",
+        )
+        fun look(vararg extra: Pair<String, String>) = JSONObject().apply { (common + extra).forEach { (k, v) -> put(k, v) } }
+        return JSONObject().apply {
+            put("glassKeyboardPack", 1); put("name", "Liquid glass")
+            put("light", look("glass" to "i90", "frost" to "i14", "key_clear" to "i30", "shine" to "i55", "depth" to "i22", "shadow" to "i30", "border" to "i16"))
+            put("dark", look("glass" to "i92", "frost" to "i14", "key_clear" to "i35", "shine" to "i45", "depth" to "i22", "shadow" to "i35", "border" to "i14"))
+        }
+    }
 
     private fun crimson(): JSONObject {
         val common = listOf(

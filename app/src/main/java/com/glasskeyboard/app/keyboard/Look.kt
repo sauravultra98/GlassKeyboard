@@ -53,6 +53,11 @@ object Presets {
             Pal(c(0xFFF8F8FA), c(0xFFF2F2F5), c(0xFFF2224A), listOf(Glow(c(0xE6AFC6F7), .22f, .52f, .36f), Glow(c(0xE6F8BCD0), .80f, .50f, .36f), Glow(c(0xB3C6EFD2), .55f, .98f, .34f), Glow(c(0xCCFFA8BA), .03f, .84f, .28f), Glow(c(0xCCFFA8BA), .97f, .84f, .28f))),
             Pal(c(0xFF1E1E21), c(0xFF151517), c(0xFFF0203F), listOf(Glow(c(0xF2B0122F), .55f, .82f, .58f), Glow(c(0xB38F0F28), .96f, .55f, .34f), Glow(c(0x808F0F28), .06f, .72f, .32f))),
         ),
+        // Vivid colours flowing into each other: something for liquid glass to bend
+        Preset("liquid", "Liquid",
+            Pal(c(0xFFDCE8FC), c(0xFFEBDDF8), c(0xFF0A6CFF), listOf(Glow(c(0xF27CC4FF), .14f, .20f, .42f), Glow(c(0xE6B79BFF), .62f, .12f, .38f), Glow(c(0xE6FF9FCB), .98f, .45f, .36f), Glow(c(0xD98AF0D8), .05f, .82f, .36f), Glow(c(0xD9FFC59A), .60f, .84f, .36f))),
+            Pal(c(0xFF0C1030), c(0xFF150A26), c(0xFF2E8BFF), listOf(Glow(c(0xF01F5BFF), .14f, .20f, .46f), Glow(c(0xE07A2BFF), .66f, .14f, .42f), Glow(c(0xD0D4268F), .98f, .58f, .38f), Glow(c(0xC0079E9E), .05f, .82f, .40f), Glow(c(0xB03A2FD0), .55f, .84f, .40f))),
+        ),
         of("graphite", "Graphite", 0xFFD9DBDE, 0xFFD0D2D6, 0xFF50565F, 0xFF161719, 0xFF111214, 0xFF5D646E, 0x66FFFFFF, 0x66F2F4F7, 0x66FFFFFF, 0x66E6E8EC, 0x40383B40, 0x40303338),
     )
     operator fun get(id: String) = all.firstOrNull { it.id == id } ?: all[0]
@@ -344,7 +349,7 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
             c.drawPath(path, line)
             c.restore()
         }
-        if (liquid > 0 && !(blackKeys && color == null)) specular(c, path, r, solid)
+        if (liquid > 0 && !(blackKeys && color == null)) { specular(c, path, r, solid); if (p.prism > 0) prism(c, path, r) }
         if (borderW > 0 && edge) {
             val o = p.borderAlpha / 100f
             line.shader = null
@@ -461,6 +466,20 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
         c.restore()
     }
 
+    /** Thick glass splits the light at its edge: a faint rainbow round the inside of the rim. */
+    private fun prism(c: Canvas, path: Path, r: RectF) {
+        val a = (255 * p.prism.coerceIn(0, 100) / 100f * liquid).toInt()
+        c.save(); c.clipPath(path)
+        line.shader = android.graphics.SweepGradient(r.centerX(), r.centerY(), IntArray(PRISM.size) { ColorUtils.setAlphaComponent(PRISM[it], if (it % 3 == 0) a / 4 else a) }, null)
+        for ((width, part) in listOf(5.5f to 90, 2.4f to 200)) {
+            line.color = Color.BLACK; line.alpha = part
+            line.strokeWidth = width * density
+            c.drawPath(path, line)
+        }
+        line.alpha = 255; line.shader = null
+        c.restore()
+    }
+
     /** Liquid glass on a small shape (a key plate): a glare over the top, a bright inner rim and light caught on two corners. */
     fun gloss(c: Canvas, path: Path, r: RectF, amount: Float) {
         if (amount <= 0f) return
@@ -567,6 +586,9 @@ class Look(val context: Context, val p: Prefs, val dark: Boolean) {
     }
 
     companion object {
+        /** Round the rim and back to the first; every third one faint, so the colours come in patches like light in a lens. */
+        private val PRISM = intArrayOf(0xFF6FE3FF.toInt(), 0xFF7FA8FF.toInt(), 0xFFC38BFF.toInt(), 0xFFFF8FD0.toInt(), 0xFFFFB27A.toInt(), 0xFFFFE47A.toInt(), 0xFF6FE3FF.toInt())
+
         fun isDark(context: Context, p: Prefs) = when (p.mode) {
             1 -> false; 2 -> true
             else -> context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
