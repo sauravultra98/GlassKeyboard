@@ -553,10 +553,7 @@ class KeyboardTest {
             val n = if (dark) "dark" else "light"
             val pack = Packs.builtIn()[1].second
             look("liquid_theme_$n", dark) { applyPack(pack) }
-            // tries
-            look("liquid_try_filled_$n", dark) { applyPack(pack); forDark(dark).special = 0 }
-            look("liquid_try_clearer_$n", dark) { applyPack(pack); forDark(dark).keyClear = 65; forDark(dark).shape = "rounded"; forDark(dark).prism = 100 }
-            look("liquid_try_bar_$n", dark) { applyPack(pack); forDark(dark).barStyle = 0; forDark(dark).barButtons = 2; forDark(dark).barFillCentre = 0; forDark(dark).shape = "circle" }
+            assertEquals("liquid", p.forDark(dark).preset); assertTrue(p.forDark(dark).liquid > 50 && p.forDark(dark).prism > 0)
         }
         look("crimson_dark", true) { applyPack(Packs.builtIn()[0].second) }
         v.navInset = 130
