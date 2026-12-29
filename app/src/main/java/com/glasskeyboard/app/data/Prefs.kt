@@ -46,6 +46,7 @@ class Prefs private constructor(context: Context, private val base: Prefs? = nul
     var glowSize by int("glow_size", 100)          // how far the soft colours spread
     var accentGlow by int("accent_glow", 0)        // a soft light of the theme colour around the coloured keys
     var liquid by int("liquid", 0)                 // liquid glass on the keys: a clear lens with bright corners
+    var prism by int("prism", 0)                   // liquid glass: how much the edges split the light into colours
     var keyClear by int("key_clear", 0)            // translucency of the keys on top of the glass level: 100 lets everything through
     var accentKeyColor by int("accent_key_color", 0)   // shift, enter and the other coloured keys; 0 the theme colour
     var accentKeyText by int("accent_key_text", 0)     // the letters and icons on them; 0 automatic
@@ -310,7 +311,7 @@ class Prefs private constructor(context: Context, private val base: Prefs? = nul
         /** Everything that makes up the look: reset, the dark look and theme packs work with these. */
         val LOOK = listOf("preset", "color_source", "accent", "accent_sat", "bar_buttons", "bar_fill", "bar_fill_centre", "tint", "accent_only", "monet_style", "monet_tint", "monet_level", "monet_accent", "pitch_black", "glow", "photo", "photo_dim", "photo_blur", "plain", "plain_light", "plain_dark", "key_dark", "key_black", "space_round", "key_light", "round_accent", "badge_style", "icon_size", "shape", "roundness", "glass_on", "glass_when", "depth_when", "black_keys", "glass", "frost",
                 "shine", "border", "border_color", "border_alpha", "border_style", "border_on", "shadow", "depth", "gap", "height", "key_color", "text_color", "special", "font", "font_size", "font_bold", "bottom_space",
-                "logo", "logo_text", "logo_color", "badge", "space_fill", "space_color", "icons", "bar_style", "glow_size", "accent_glow", "space_fit", "space_logo", "logo_size", "liquid", "liquid_bg", "key_clear", "accent_key_color", "accent_key_text", "key_width", "border_exact", "space_glass", "bar_icon_size", "bar_side_size", "key_height", "plates", "plate_shape", "plate_border", "plate_alpha",
+                "logo", "logo_text", "logo_color", "badge", "space_fill", "space_color", "icons", "bar_style", "glow_size", "accent_glow", "space_fit", "space_logo", "logo_size", "liquid", "liquid_bg", "prism", "key_clear", "accent_key_color", "accent_key_text", "key_width", "border_exact", "space_glass", "bar_icon_size", "bar_side_size", "key_height", "plates", "plate_shape", "plate_border", "plate_alpha",
                 "space_alpha", "space_blur", "space_x", "space_y", "space_zoom", "like_keys", "like_coloured", "like_bar", "like_back", "like_text", "keys_pic", "keys_pic_on", "keys_x", "keys_y", "keys_zoom", "keys_alpha", "keys_blur", "logo_whole", "plate_pad", "plate_shift", "plate_liquid", "bar_ring", "bar_ring_line", "bar_pad", "icon_body", "icon_body_color", "hint_size", "hint_place", "top_pad")
         private val LOOK_SET = LOOK.toHashSet()
 

@@ -549,6 +549,12 @@ class KeyboardTest {
         look("space_corners_20", false) { spaceRound = 20 }
         look("glass_light_only_dark", true) { glassWhen = 1; depthWhen = 1 }
         look("crimson_light", false) { applyPack(Packs.builtIn()[0].second) }
+        for (dark in listOf(false, true)) {
+            val n = if (dark) "dark" else "light"
+            val pack = Packs.builtIn()[1].second
+            look("liquid_theme_$n", dark) { applyPack(pack) }
+            assertEquals("liquid", p.forDark(dark).preset); assertTrue(p.forDark(dark).liquid > 50 && p.forDark(dark).prism > 0)
+        }
         look("crimson_dark", true) { applyPack(Packs.builtIn()[0].second) }
         v.navInset = 130
         look("crimson_dark_navbar", true) { applyPack(Packs.builtIn()[0].second) }

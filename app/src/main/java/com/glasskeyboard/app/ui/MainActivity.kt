@@ -483,6 +483,7 @@ private fun KeysPage(p: Prefs) {
             row { SliderRow("Frost level", p.frost, hint = "How blurred and milky the glass is", reset = p.resetFor("frost")) { p.frost = it } }
             row { SliderRow("Liquid glass on keys", p.liquid, hint = "Clear lenses: what is behind bends at the edges, light on two corners", reset = p.resetFor("liquid")) { p.liquid = it } }
         }
+        if (p.glassOn && p.liquid > 0) row { SliderRow("Rainbow edge", p.prism, hint = "Liquid glass splits the light into faint colours round each key", reset = p.resetFor("prism")) { p.prism = it } }
         row { SliderRow("Translucency", p.keyClear, hint = "How see-through the keys are, also with the glass off: 100 lets the background through clear, with a faint sheen", reset = p.resetFor("keyClear")) { p.keyClear = it } }
         row { SliderRow("Liquid glass on background", p.liquidBg, hint = "The keyboard as one sheet of glass: a bright top edge and a soft streak of light", reset = p.resetFor("liquidBg")) { p.liquidBg = it } }
         row { SliderRow("Shine", p.shine, hint = "Light along the edges", reset = p.resetFor("shine")) { p.shine = it } }
